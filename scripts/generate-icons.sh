@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 #
+# AthenaPhone - Open Source SIP Softphone
+#
+# Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+# Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+#
 # Rasterise the app icons from assets/logo/icon.svg and icon-round.svg.
 #
 # This is the only place in the project that turns vectors into bitmaps, and
