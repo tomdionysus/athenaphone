@@ -11,7 +11,7 @@ What each release shipped, newest first.
 - A key tone plays on the phone for each digit pressed during a call.
 - A failed call no longer leaves its media stats poller running.
 - The PJSIP spike: plain-RTP calls to a commodity provider from PJSIP's sample app; write-up
-  in `TODO/2026-10-11-pjsip-spike.md`. Presence scope agreed with AthenaSIP.
+  in `TODO/pjsip-spike.md`. Presence scope agreed with AthenaSIP.
 
 Verified: the first commodity-carrier calls through AthenaSIP, inbound with
 audio both ways, and RFC 4733 digits driving the carrier's voicemail; key tones

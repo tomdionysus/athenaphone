@@ -34,7 +34,7 @@ Not reopened without asking the maintainer.
 
 - Engine: PJSIP (pjsua2, GPLv2 or later) as a Kotlin native module replaces
   JsSIP and react-native-webrtc. Liblinphone is ruled out. The spike passed:
-  [`2026-10-11-pjsip-spike.md`](2026-10-11-pjsip-spike.md).
+  [`pjsip-spike.md`](pjsip-spike.md).
 - Dark only. The accent marks position, never approval; green, amber and red
   mean state only.
 - Answer green, hang up red, in fixed positions; in a video call the controls
