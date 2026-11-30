@@ -22,4 +22,9 @@ module.exports = {
   collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/*.d.ts'],
   coverageDirectory: '<rootDir>/build/coverage',
   coverageReporters: ['lcov', 'text-summary'],
+  // A floor a little under what the suite reaches, so a change that drops
+  // coverage fails CI.
+  coverageThreshold: {
+    global: { lines: 97, statements: 97, functions: 97, branches: 92 },
+  },
 };
