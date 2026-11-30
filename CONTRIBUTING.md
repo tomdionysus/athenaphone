@@ -72,6 +72,10 @@ deleted; a count that drops is a finding.
 - Changes touching registration, call setup, retry or recovery say which law
   in [docs/principles-and-laws.md](docs/principles-and-laws.md) they serve.
 
+## Code of Conduct
+
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Plan
 
 `TODO/ACTIVE.md` is the plan and `TODO/COMPLETED.md` is the record. Move

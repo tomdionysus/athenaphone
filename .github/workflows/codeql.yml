@@ -10,12 +10,18 @@ name: CodeQL
 on:
   push:
     branches: [main, develop]
+    paths-ignore: ['TODO/**', 'docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['TODO/**', 'docs/**', '**/*.md']
   schedule:
     - cron: '23 4 * * 1'
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   analyze:

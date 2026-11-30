@@ -12,7 +12,9 @@ name: CI
 on:
   push:
     branches: [main, develop]
+    paths-ignore: ['TODO/**', 'docs/**', '**/*.md']
   pull_request:
+    paths-ignore: ['TODO/**', 'docs/**', '**/*.md']
 
 permissions:
   contents: read

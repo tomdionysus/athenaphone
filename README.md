@@ -5,16 +5,20 @@
 [![CI](https://github.com/tomdionysus/athenaphone/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/tomdionysus/athenaphone/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/tomdionysus/athenaphone/branch/develop/graph/badge.svg)](https://codecov.io/gh/tomdionysus/athenaphone)
 [![CodeQL](https://github.com/tomdionysus/athenaphone/actions/workflows/codeql.yml/badge.svg?branch=develop)](https://github.com/tomdionysus/athenaphone/actions/workflows/codeql.yml)
-[![Release](https://img.shields.io/github/v/release/tomdionysus/athenaphone)](https://github.com/tomdionysus/athenaphone/releases)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![Release](https://img.shields.io/github/v/release/tomdionysus/athenaphone)](https://github.com/tomdionysus/athenaphone/releases)
 
 An open source, standards-compliant SIP softphone for Android: audio and
 video calls through any SIP server you choose, with no proprietary
 components and no hosted service in the middle.
 
+Developed with substantial use of AI-assisted implementation. If this troubles
+you greatly, there are [many alternatives](https://en.wikipedia.org/wiki/Comparison_of_VoIP_software).
+GPL-3.0-or-later; see [`LICENSE`](LICENSE).
+
 **Status:** works on Android against servers that offer WebRTC media
-(Asterisk with `webrtc = yes`, [AthenaSIP](https://github.com/tomdionysus/athenasip)). Commodity
-providers that offer plain RTP do not work yet; the move to the
+(Asterisk with `webrtc = yes`, [AthenaSIP](https://github.com/tomdionysus/athenasip)).
+Commodity providers that offer plain RTP do not work yet; the move to the
 [PJSIP](https://www.pjsip.org) engine that fixes it is the current work. Not
 yet published to an app store. iOS is targeted but has never been built.
 
@@ -55,11 +59,7 @@ phones with an app locker, lock it in the recent-apps view.
 | [Standards](docs/standards.md) | [Architecture](docs/architecture.md) |
 | [Testing](docs/testing.md) | [Releasing](docs/releasing.md) |
 | [Principles and laws](docs/principles-and-laws.md) | [Contributing](CONTRIBUTING.md) |
-| [Roadmap](TODO/ACTIVE.md) | [Release notes](TODO/COMPLETED.md) |
-
-Developed with substantial use of AI-assisted implementation. If this troubles
-you greatly, there are [many alternatives](https://en.wikipedia.org/wiki/Comparison_of_VoIP_software).
-
-GPL-3.0-or-later. See [`LICENSE`](LICENSE).
+| [Roadmap](TODO/ACTIVE.md) | [Changelog](CHANGELOG.md) |
+| [Code of Conduct](CODE_OF_CONDUCT.md) | |
 
 Copyright (C) 2026 Tom Cully
