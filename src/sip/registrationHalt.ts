@@ -67,7 +67,9 @@ export function registrationHalt(
  * be followed by a comment and `;duration=` (RFC 3261 20.33). Undefined
  * when absent or not a number.
  */
-export function retryAfterSeconds(header: string | undefined): number | undefined {
+export function retryAfterSeconds(
+  header: string | undefined,
+): number | undefined {
   const match = /^\s*(\d+)/.exec(header ?? '');
   return match ? Number(match[1]) : undefined;
 }

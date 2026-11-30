@@ -44,17 +44,20 @@ describe('client configuration from AthenaSIP', () => {
     }
   });
 
-  maybeIt('answers each request with a fresh nonce, twice running', async () => {
-    const ask = () =>
-      fetchClientConfig({
-        baseUrl: API_URL,
-        realm: REALM,
-        username: OWN_SUBSCRIBERS[0],
-        password: PASSWORD,
-      });
-    await ask();
-    await expect(ask()).resolves.toHaveProperty('ice_servers');
-  });
+  maybeIt(
+    'answers each request with a fresh nonce, twice running',
+    async () => {
+      const ask = () =>
+        fetchClientConfig({
+          baseUrl: API_URL,
+          realm: REALM,
+          username: OWN_SUBSCRIBERS[0],
+          password: PASSWORD,
+        });
+      await ask();
+      await expect(ask()).resolves.toHaveProperty('ice_servers');
+    },
+  );
 
   maybeIt('is refused for a wrong password, after one answer', async () => {
     let requests = 0;

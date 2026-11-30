@@ -142,7 +142,8 @@ export function authorization(
   request: DigestRequest,
 ): string | undefined {
   const challenge = challenges.find(
-    candidate => candidate.algorithm === 'MD5' && candidate.qop.includes('auth'),
+    candidate =>
+      candidate.algorithm === 'MD5' && candidate.qop.includes('auth'),
   );
   if (!challenge) {
     return undefined;
@@ -257,7 +258,10 @@ export async function fetchClientConfig(
 
 /** The configuration route under `baseUrl`, with the realm escaped. */
 export function configUrl(baseUrl: string, realm: string): string {
-  const base = baseUrl.trim().replace(/\/+$/, '').replace(/\/api\/v1$/, '');
+  const base = baseUrl
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/api\/v1$/, '');
   return `${base}/api/v1/subscriber/${encodeURIComponent(realm)}/config`;
 }
 
@@ -298,5 +302,7 @@ function pathOf(url: string): string {
 function randomHex(bytes: number): string {
   const buffer = new Uint8Array(bytes);
   crypto.getRandomValues(buffer);
-  return Array.from(buffer, byte => byte.toString(16).padStart(2, '0')).join('');
+  return Array.from(buffer, byte => byte.toString(16).padStart(2, '0')).join(
+    '',
+  );
 }
