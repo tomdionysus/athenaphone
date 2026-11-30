@@ -165,11 +165,6 @@ should be rechecked, not fixed, once PJSIP is in.
 - [ ] No way to drop video from a call once added.
 - [ ] Only a contact's first number is dialable.
 - [ ] Bluetooth is offered as an audio route even when nothing is paired.
-- [ ] **Gboard rewrites host names despite `autoCorrect={false}`**: typing
-      `athenasip.com` into Domain gave `AthenaSIP.com`, even as raw key
-      events. Host names are case-insensitive, so it registered, but the
-      field should refuse the rewrite (`keyboardType="url"`, or lower-case
-      the host on save).
 - [ ] A Jest worker fails to exit cleanly after the unit suite (with or
       without the RSA server test): a test leaves a handle open. The results
       are unaffected; find it with `--detectOpenHandles`.
