@@ -1,42 +1,76 @@
-# Tests against live servers
+# Testing
 
-Both suites run the app's real SIP stack from Node: the shipping `SipClient`,
+## Unit tests and checks: `npm run check`
+
+Typecheck, lint and the unit tests in `__tests__`. Run it before every
+commit. `npm run format:check` is the Prettier check CI also runs.
+
+The unit tests need `openssl` on the path: `rsaServer.test.ts` makes a
+throwaway RSA CA and server certificate under `build/`, to prove the TLS
+client connects to servers that present RSA certificates.
+
+## Hosted CI
+
+Every push to `develop` or `main`, and every pull request, runs
+`tools/ci.sh` on GitHub:
+
+- `check`: the header block on every source file, Prettier, ESLint and the
+  typecheck;
+- `test`: the unit tests with coverage, uploaded to Codecov;
+
+plus CodeQL for JavaScript and TypeScript. Each step runs the same way
+locally: `tools/ci.sh check`, `tools/ci.sh test`.
+
+The suites below need live servers and are run by hand.
+
+## The SIP stack against live servers
+
+Both suites run the app's own SIP stack from Node: the shipping `SipClient`,
 transports and framing, with Node's `dgram`, `net` and `tls` swapped in for
 the React Native sockets. No phone, emulator or Metro. Each skips itself,
 rather than failing, when its server is not reachable.
 
-## Asterisk: `npm run test:integration`
+### Asterisk: `npm run test:integration`
 
 Registration over UDP, TCP, TLS and WS against the fixture in
-[`asterisk/`](asterisk/README.md), plus a bad password, an unreachable
-server and a clean unregister.
+[`test/asterisk`](../test/asterisk/README.md), plus a bad password, an
+unreachable server and a clean unregister.
 
 ```bash
+test/asterisk/scripts/generate-certs.sh 127.0.0.1
 cd test/asterisk && docker compose up -d && cd -
 npm run test:integration
 ```
 
-TLS needs the fixture's CA: run `asterisk/scripts/generate-certs.sh` with the
-address the harness dials (`127.0.0.1`, or `ATHENA_FIXTURE_HOST`).
+The fixture's certificates are EC P-256, and its TLS accepts only ECDHE-ECDSA
+with AES-GCM or ChaCha20-Poly1305.
 
-## AthenaSIP: `npm run test:athenasip`
+### AthenaSIP: `npm run test:athenasip`
 
-AthenaPhone's part of the combined suite in the athenasip repository
-(`test/suite/run.sh`), which starts the node and exports its details as
-`ATHENA_INTEROP_*`. This script never starts or stops a server.
+AthenaPhone's part of the combined suite in the AthenaSIP repository
+(`test/suite/run.sh`), which starts a node and exports its details as
+`ATHENA_INTEROP_*`. The script never starts or stops a server, and it
+expects the AthenaSIP checkout beside this one (`../athenasip`), whose test
+CA it trusts.
 
 - Registration over UDP, TCP, TLS, WS and WSS; TLS refused against the wrong
   CA; RFC 5626 outbound parameters; 401 on a bad password; unregister; the
   node's 555 for RFC 8599 push parameters; re-registration after a node
   restart (when `ATHENA_SUITE_RESTART_CMD` is set).
-- Calls between subscribers 1003 and 1004 through the node: media both ways,
-  hold and resume, DTMF over INFO, BYE from each end, CANCEL, and 486
-  reported as busy.
+- Calls between two subscribers through the node: media both ways, hold and
+  resume, DTMF over INFO, BYE from each end, CANCEL, and 486 reported as
+  busy.
 
 Calls use [werift](https://github.com/shinyoshiaki/werift-webrtc) as WebRTC
-and a fake microphone that sends RTP; see `athenasip/media.ts` for the three
-things werift needs that the phone's libwebrtc does not. RFC 4733 DTMF is not
-covered, as werift has no DTMF sender.
+and a fake microphone that sends RTP; `test/athenasip/media.ts` covers the
+three things werift needs that the phone's libwebrtc does not. RFC 4733 DTMF
+is not covered, as werift has no DTMF sender.
 
 Results go to `$ATHENA_SUITE_RESULTS/phone/`: `summary.json`, the SIP traces
 and the Jest reports. The script exits 0 only if nothing failed.
+
+## On a phone
+
+What only a phone can show (audio heard at both ends, ringing with the
+screen off, the call UI, Bluetooth) is tested by hand on a release build:
+register, check a fresh REGISTER 200 in the SIP trace, then call in and out.
