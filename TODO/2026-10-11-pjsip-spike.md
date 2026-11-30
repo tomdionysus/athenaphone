@@ -7,9 +7,9 @@ provider? Answer: yes.
 ## What was run
 
 PJSIP 2.17 built for arm64 Android, with its pjsua2 Java bindings, and
-PJSIP's own sample app (`org.pjsip.pjsua2.app`) installed on Tom's A85. No
-AthenaPhone code was involved. The provider was 2talk (`sip.2talk.co.nz`),
-account `PROVIDER-ACCOUNT`, over the A85's Wi-Fi behind NAT.
+PJSIP's own sample app (`org.pjsip.pjsua2.app`) installed on an Android 12
+test phone. No AthenaPhone code was involved. The provider was 2talk
+(`sip.2talk.co.nz`), over the phone's Wi-Fi behind NAT.
 
 ## Results
 
@@ -26,7 +26,7 @@ counts; a call from a mobile to the 2talk number would show both directions
 by ear.
 
 Found: the SDP offer carried the phone's private address
-(`c=IN IP4 192.0.2.164`). 2talk's media server sends back to wherever our
+(an RFC 1918 address on the `c=` line). 2talk's media server sends back to wherever our
 RTP comes from, so it worked; a provider without that would get one-way
 audio. The real build needs STUN or NAT rewriting for media.
 

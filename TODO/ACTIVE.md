@@ -30,7 +30,7 @@ Decided 2026-10-08: replace JsSIP and react-native-webrtc with PJSIP
 The spike passed on 2026-10-11: PJSIP's sample app on the A85 registered
 with 2talk over UDP behind NAT and held a 31-second plain-RTP G.722 call to
 voicemail. Results and the build recipe are in
-[`docs/pjsip-spike.md`](../docs/pjsip-spike.md).
+[`2026-10-11-pjsip-spike.md`](2026-10-11-pjsip-spike.md).
 
 - [ ] **Engine swap.** A Kotlin module exposing what `SipClient` exposes
       today (register, call, answer, hang up, hold, mute, DTMF, transfer,
@@ -146,7 +146,7 @@ should be rechecked, not fixed, once PJSIP is in.
 
 - Build and install: see the README. Over wireless adb the install takes
   minutes.
-- Two A85s: `TEST-PHONE-1` (Tom's) and `TEST-PHONE-2` (no account).
+- The test phones, their serials and addresses are in `CLAUDE.local.md`.
   Wireless debugging turns itself off; find the port with
   `adb mdns services`.
 - A debug build needs `adb reverse tcp:8081 tcp:8081` on every adb session,
@@ -155,4 +155,4 @@ should be rechecked, not fixed, once PJSIP is in.
 - Tom's A85 also has PJSIP's sample app (`org.pjsip.pjsua2.app`) with the
   2talk account in it, from the spike. Uninstall it once AthenaPhone runs on
   PJSIP. The spike's build tree was temporary; rebuild from the recipe in
-  `docs/pjsip-spike.md`.
+  [`2026-10-11-pjsip-spike.md`](2026-10-11-pjsip-spike.md).
