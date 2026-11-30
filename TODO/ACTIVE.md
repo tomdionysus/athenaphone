@@ -1,36 +1,73 @@
 # Active
 
-Open work, highest priority first. When something lands, move it to
-[`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
+The plan: open work, highest priority first. When something lands, move it
+to [`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
 
-Current release **0.5.0**. Work happens on `develop`; `main` tracks releases.
+## Resume here
+
+Current release **0.5.1**: the project brought up to the group's standards
+(hosted CI, CodeQL, Dependabot, Codecov, header blocks, Prettier across the
+tests, `CONTRIBUTING.md`, the docs rewritten), the Asterisk fixture on EC
+P-256, and a test proving the TLS client accepts servers with RSA
+certificates, on React Native 0.88.1. Nothing a user sees changed. The
+release APK built but has not yet been installed on a phone: do that first.
+
+Next: the engine swap, section 1. Check the items under "Waits on the
+maintainer" first.
+
+## Principles
+
+- A standards-compliant SIP softphone for Android that works with any SIP
+  server or provider. No proprietary components and no hosted service in
+  the middle.
+- As capable as Linphone, easier to use, and standards-based. Work with
+  commodity providers: UDP or TLS, plain RTP or SDES-SRTP, G.711, NAT.
+- AthenaSIP is a sister project and one test server among several. It never
+  sets a default or a behaviour.
+- iOS is targeted but secondary.
+- Nothing we run or serve uses RSA. Servers the phone connects to are
+  external systems: the phone accepts their RSA certificates and suites, and
+  `__tests__/rsaServer.test.ts` proves it.
+
+## Decisions
+
+Not reopened without asking the maintainer.
+
+- Engine: PJSIP (pjsua2, GPLv2 or later) as a Kotlin native module replaces
+  JsSIP and react-native-webrtc. Liblinphone is ruled out. The spike passed:
+  [`pjsip-spike.md`](pjsip-spike.md).
+- Dark only. The accent marks position, never approval; green, amber and red
+  mean state only.
+- Answer green, hang up red, in fixed positions; in a video call the controls
+  become one draggable bar.
+- No `Alert`; all dialogs are the app's own.
+- A missing `Content-Length` on a stream is read as an empty body.
+- Tags are `x.y.z`, annotated, no `v`, cut from `main`; the tag,
+  `package.json` and the Android `versionName` are one number.
+
+## Waits on the maintainer
+
+- [ ] **A release signing key.** Release builds are signed with the stock
+      Android debug key, which is RSA 2048 with SHA-1. Recommended: an EC
+      P-256 key, kept out of the repository and handed to the build through
+      `android/keystore.properties`. Changing the key changes the app's
+      signature, so installed copies must be uninstalled once, losing their
+      accounts.
 
 ## Where things stand
 
-Works on Android (Blackview A85, Android 12) against servers that offer
-WebRTC media: Asterisk with `webrtc = yes` and AthenaSIP. Registration over
-UDP, TCP, TLS and WS; inbound and outbound audio calls; inbound video;
-hold, mute, DTMF (RFC 4733 and INFO), blind transfer, history, contacts. Fails with commodity SIP
-providers, which offer plain RTP, and that is the priority below; a PJSIP
-spike has shown the way (2026-10-11). Reached through AthenaSIP as a trunk,
-2talk calls already work (2026-10-12): an inbound carrier call rang, was
-answered and carried audio both ways, with AthenaSIP's rtpengine converting
+Works on Android 12 against servers that offer WebRTC media (Asterisk with
+`webrtc = yes`, AthenaSIP): registration over UDP, TCP, TLS and WS; inbound
+and outbound audio calls; inbound video; hold, mute, DTMF (RFC 4733 and
+INFO), blind transfer, history, contacts. Fails with commodity SIP
+providers, which offer plain RTP; that is section 1. Through AthenaSIP as a
+trunk, a commodity carrier's calls already work, with rtpengine converting
 between plain RTP and WebRTC after the phone's 488.
 
-Never run: iOS (never built), outbound video, a completed call over UDP, and
-staying registered unattended for hours (it did not, on 2026-10-04).
+Never run: iOS, outbound video, a completed call over UDP, and staying
+registered unattended for hours (it did not).
 
 ## 1. Work with commodity SIP providers
-
-The goal: register and call through a typical provider (UDP or TLS, plain RTP
-or SDES-SRTP, G.711, NAT) as well as Linphone does, but standards-based.
-Decided 2026-10-08: replace JsSIP and react-native-webrtc with PJSIP
-(pjsua2, GPLv2 or later) as a native module. Liblinphone is ruled out.
-
-The spike passed on 2026-10-11: PJSIP's sample app on the A85 registered
-with 2talk over UDP behind NAT and held a 31-second plain-RTP G.722 call to
-voicemail. Results and the build recipe are in
-[`docs/pjsip-spike.md`](../docs/pjsip-spike.md).
 
 - [ ] **Engine swap.** A Kotlin module exposing what `SipClient` exposes
       today (register, call, answer, hang up, hold, mute, DTMF, transfer,
@@ -38,15 +75,19 @@ voicemail. Results and the build recipe are in
       DTLS-SRTP) and Opus. UI, stores, CallKeep and the background service
       stay. Turn on STUN or NAT rewriting for media: the spike's offer
       carried the phone's private address.
-- [ ] **Prove audio both ways with a provider**: a call from a mobile to the
-      2talk number, heard at both ends. The spike only showed RTP arriving.
+- [ ] **Prove audio both ways with a provider**: a call from a mobile to a
+      provider number, heard at both ends. The spike only showed RTP
+      arriving.
 - [ ] **SIP over WebSocket for PJSIP.** PJSIP has none; write an RFC 7118
       transport before removing JsSIP, so WS and WSS accounts keep working.
 - [ ] **WebRTC servers keep working** via PJSIP's ICE and DTLS-SRTP.
 - [ ] **Rebuild on PJSIP:** video and its native view, the SIP trace and
       media stats, the 488-before-ringing check and end reasons.
-- [ ] **Tests on PJSIP.** Build it for macOS so `test:integration` and
-      `test:athenasip` drive the shipping engine again; add device runs.
+- [ ] **Tests on PJSIP.** Build it for macOS and Linux so
+      `test:integration` and `test:athenasip` drive the shipping engine
+      again; add device runs.
+- [ ] **TLS client policy on PJSIP.** Keep accepting RSA certificates and
+      ECDHE-RSA from providers, and prove it again with the RSA server test.
 
 The swap should close these, which are open in the current stack: a Contact
 that is WebSocket-shaped on every transport; no `rport`; no keep-alives or
@@ -57,11 +98,12 @@ Check each once the engine is in.
 
 ## 2. Stay registered
 
-- [ ] **Vendor app killers.** Blackview's `BvApplockService` killed the app
-      through its foreground service; the restarted process never
-      re-registered. Prompt for battery-optimisation exemption, point users
-      at vendor whitelists, re-register after a reboot, and find out why the
-      restart did not register.
+- [ ] **Vendor app killers.** Some vendors' app lockers (Blackview's
+      `BvApplockService`) kill the app through its foreground service, and
+      the restarted process never re-registered. Prompt for
+      battery-optimisation exemption, point users at vendor whitelists,
+      re-register after a reboot, and find out why the restart did not
+      register.
 - [ ] **Network changes**: re-register on Wi-Fi to cellular.
 
 ## 3. Defects
@@ -75,7 +117,7 @@ should be rechecked, not fixed, once PJSIP is in.
       TalkBack.
 - [ ] **The mic is near-silent on outbound calls**: audio starts before
       Telecom settles, and focus is lost 130 ms later. Start audio on
-      Telecom's audio-state callback. Seen on 2talk calls. (current engine)
+      Telecom's audio-state callback. Seen on carrier calls. (current engine)
 - [ ] **In-band DTMF** is offered in the account form but sends nothing
       in-band yet; it waits for PJSIP.
 - [ ] **Every account defaults to Google's STUN server**, which discloses the
@@ -89,20 +131,22 @@ should be rechecked, not fixed, once PJSIP is in.
 - [ ] No way to drop video from a call once added.
 - [ ] Only a contact's first number is dialable.
 - [ ] Bluetooth is offered as an audio route even when nothing is paired.
+- [ ] A Jest worker fails to exit cleanly after the unit suite (with or
+      without the RSA server test): a test leaves a handle open. The results
+      are unaffected; find it with `--detectOpenHandles`.
 
 ## 4. Unverified
 
 - [ ] The video-call toolbar has never been seen in a call.
 - [ ] A call completed over UDP.
 - [ ] The runtime permission prompts on a clean install.
-- [ ] One ringing call was not auto-answered on 2026-10-03; probably a stale
-      hot-reloaded copy, since fixed.
+- [ ] One ringing call was not auto-answered; probably a stale hot-reloaded
+      copy, since fixed.
 
 ## 5. Features
 
 - **Presence, busy-lamp field, SIP MESSAGE, message waiting**, all on PJSIP,
-  after the engine swap. Agreed with the AthenaSIP session 2026-10-11 (its
-  develop 3bb6770, not yet deployed):
+  after the engine swap. Scope agreed with AthenaSIP:
   - Presence (RFC 3856): subscribe per contact with pjsua2 `Buddy`, no
     resource lists (no RFC 4662 or XCAP on AthenaSIP). Publish our own
     status with PUBLISH (RFC 3903, `application/pidf+xml`, RPID kept). With
@@ -117,8 +161,8 @@ should be rechecked, not fixed, once PJSIP is in.
   - Watchers must be in the same realm. Accept 200 or 202 to SUBSCRIBE
     (AthenaSIP sends 200), honour 423 Min-Expires, and expect NOTIFYs at
     most every 5 s.
-  - Test against AthenaSIP's presence scenarios once deployed (ask Tom), and
-    against at least one other server, so nothing is AthenaSIP-specific.
+  - Test against AthenaSIP's presence scenarios, and against at least one
+    other server, so nothing is AthenaSIP-specific.
 - Push (RFC 8599), attended transfer UI, call waiting, conferencing, an
   audio-route picker, device contacts, provisioning by URL or QR code, call
   recording, do not disturb.
@@ -126,33 +170,23 @@ should be rechecked, not fixed, once PJSIP is in.
 
 ## 6. Release and platform
 
-- [ ] A distributable release: a real signing key kept out of the repo, and
-      the Android version wired to `package.json` (it reports 1.0).
-- [ ] CI for check and the Asterisk suite.
+- [ ] A distributable release: see the signing key under "Waits on the
+      maintainer".
 - [ ] iOS: build it (needs Xcode and CocoaPods) and verify CallKit.
 - [ ] Accessibility pass; a simplified mark for the notification icon;
       landscape and tablet layouts.
 
-## Decisions, not omissions
-
-- Dark only. The accent marks position, never approval; green, amber and red
-  mean state only.
-- Answer green, hang up red, in fixed positions; in a video call the controls
-  become one draggable bar (Tom, 2026-10-04).
-- No `Alert`; all dialogs are the app's own.
-- A missing `Content-Length` on a stream is read as an empty body.
-
 ## Working notes
 
-- Build and install: see the README. Over wireless adb the install takes
-  minutes.
-- Two A85s: `TEST-PHONE-1` (Tom's) and `TEST-PHONE-2` (no account).
-  Wireless debugging turns itself off; find the port with
+- The test phones, servers and accounts are in the gitignored
+  `CLAUDE.local.md`.
+- Release builds install without Metro; a debug build needs
+  `adb reverse tcp:8081 tcp:8081` on every adb session, or it closes three
+  seconds after launch. Over wireless adb an install takes minutes.
+- Wireless debugging turns itself off after long sleep; find the port with
   `adb mdns services`.
-- A debug build needs `adb reverse tcp:8081 tcp:8081` on every adb session,
-  or it closes three seconds after launch.
-- UDP does not survive Docker Desktop's NAT on macOS; test with TCP or TLS.
-- Tom's A85 also has PJSIP's sample app (`org.pjsip.pjsua2.app`) with the
-  2talk account in it, from the spike. Uninstall it once AthenaPhone runs on
-  PJSIP. The spike's build tree was temporary; rebuild from the recipe in
-  `docs/pjsip-spike.md`.
+- UDP does not survive Docker Desktop's NAT on macOS; test the fixture with
+  TCP or TLS.
+- One test phone also has PJSIP's sample app (`org.pjsip.pjsua2.app`) from
+  the spike. Uninstall it once AthenaPhone runs on PJSIP; rebuild it from the
+  spike's recipe if needed.

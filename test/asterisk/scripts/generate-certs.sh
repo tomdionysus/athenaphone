@@ -38,14 +38,17 @@ echo "Generating a CA and a server certificate for: ${HOST}"
 # basicConstraints and keyUsage are not optional. Without keyCertSign, modern
 # TLS stacks reject the chain with "CA cert does not include key usage
 # extension", which reads like a server problem and is not.
-openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 3650 \
+#
+# Keys are EC P-256: RSA is not used for anything we run or serve.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+  -nodes -sha256 -days 3650 \
   -keyout "$OUT/ca.key" -out "$OUT/ca.crt" \
   -subj "/O=AthenaPhone Test/CN=AthenaPhone Test CA" \
   -addext "basicConstraints=critical,CA:TRUE" \
   -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
 
 # -------------------------------------------------------------------- server
-openssl req -newkey rsa:2048 -nodes -sha256 \
+openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -sha256 \
   -keyout "$OUT/asterisk.key" -out "$OUT/asterisk.csr" \
   -subj "/O=AthenaPhone Test/CN=${HOST}" 2>/dev/null
 
@@ -54,7 +57,7 @@ openssl req -newkey rsa:2048 -nodes -sha256 \
 cat > "$OUT/san.cnf" <<SAN
 subjectAltName = @alt
 extendedKeyUsage = serverAuth
-keyUsage = critical,digitalSignature,keyEncipherment
+keyUsage = critical,digitalSignature
 basicConstraints = critical,CA:FALSE
 [alt]
 DNS.1 = ${HOST}

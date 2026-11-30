@@ -82,7 +82,10 @@ export const Dialog = {
         message: options.message,
         actions: [
           { label: options.cancelLabel ?? 'Cancel', tone: 'cancel' },
-          { label: confirmLabel, tone: options.destructive ? 'danger' : 'default' },
+          {
+            label: confirmLabel,
+            tone: options.destructive ? 'danger' : 'default',
+          },
         ],
         resolve: label => resolve(label === confirmLabel),
       });

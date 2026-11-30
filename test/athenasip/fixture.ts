@@ -37,6 +37,45 @@ export const PORTS = {
     : undefined,
 };
 
+/**
+ * The transports the node offers, from ATHENA_INTEROP_TRANSPORTS: UDP, TCP,
+ * TLS and WS by default, and WSS when it has a port. A deployed node may
+ * offer only TLS and WSS.
+ */
+export const TRANSPORTS = (
+  env.ATHENA_INTEROP_TRANSPORTS ||
+  ['udp', 'tcp', 'tls', 'ws', ...(PORTS.wss ? ['wss'] : [])].join(',')
+)
+  .split(/[\s,]+/)
+  .filter(Boolean) as SipTransport[];
+
+export function offers(transport: SipTransport): boolean {
+  return TRANSPORTS.includes(transport);
+}
+
+/** The stream transport for tests that need one: TCP, or TLS when only that is offered. */
+export const STREAM: SipTransport = offers('tcp') ? 'tcp' : 'tls';
+
+/**
+ * What the node's TLS certificate chains to, from ATHENA_INTEROP_CA: a PEM
+ * file, or `system` for the platform's roots (a node with a public
+ * certificate). AthenaSIP's test CA by default.
+ */
+const CA_SETTING =
+  env.ATHENA_INTEROP_CA ||
+  path.resolve(
+    __dirname,
+    '..',
+    '..',
+    '..',
+    'athenasip',
+    'tls',
+    'ca',
+    'snakeca.crt',
+  );
+
+export const USES_SYSTEM_ROOTS = CA_SETTING === 'system';
+
 /** Subscribers the fixture provisioned, in order; 1001..1004 by default. */
 export const SUBSCRIBERS = (
   env.ATHENA_INTEROP_SUBSCRIBERS || '1001,1002,1003,1004'
@@ -47,29 +86,29 @@ export const SUBSCRIBERS = (
 /** Whether the person-and-phone tests may run. */
 export const DEVICE = env.ATHENA_SUITE_DEVICE === '1';
 
-/** AthenaSIP's test CA, which signs the node's certificate. */
+/** The CA the node's certificate chains to, or undefined for the system roots. */
 export function nodeCaPem(): string | undefined {
-  const file = path.resolve(
-    __dirname,
-    '..',
-    '..',
-    '..',
-    'athenasip',
-    'tls',
-    'ca',
-    'snakeca.crt',
-  );
-  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
+  if (USES_SYSTEM_ROOTS) {
+    return undefined;
+  }
+  return fs.existsSync(CA_SETTING)
+    ? fs.readFileSync(CA_SETTING, 'utf8')
+    : undefined;
 }
 
 /**
  * The subscribers this suite registers as. The console's browser spec uses
  * the first two, so the phone takes the third and fourth to avoid replacing
- * its registrations.
+ * its registrations. ATHENA_INTEROP_OWN_SUBSCRIBERS names them outright, for a
+ * deployed node with its own test accounts.
  */
+const OWN = (env.ATHENA_INTEROP_OWN_SUBSCRIBERS || '')
+  .split(/[\s,]+/)
+  .filter(Boolean);
+
 export const OWN_SUBSCRIBERS = [
-  SUBSCRIBERS[2] ?? '1003',
-  SUBSCRIBERS[3] ?? '1004',
+  OWN[0] ?? SUBSCRIBERS[2] ?? '1003',
+  OWN[1] ?? SUBSCRIBERS[3] ?? '1004',
 ];
 
 /** An account for `username` on the node over `transport`. */

@@ -7,18 +7,18 @@
 
 import { noticeText } from '../src/services/RegistrationNotice';
 
-const account = { username: '1003', domain: 'macnessa.athenasip.org' };
+const account = { username: '1003', domain: 'sip.example.com' };
 
 describe('noticeText', () => {
   it('names the address once registered', () => {
     expect(noticeText(account, { state: 'registered' })).toBe(
-      'Online as 1003@macnessa.athenasip.org',
+      'Online as 1003@sip.example.com',
     );
   });
 
   it('says it is connecting while a REGISTER is outstanding', () => {
     expect(noticeText(account, { state: 'registering' })).toBe(
-      'Connecting as 1003@macnessa.athenasip.org',
+      'Connecting as 1003@sip.example.com',
     );
   });
 

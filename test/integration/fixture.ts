@@ -96,7 +96,9 @@ export function waitFor(
         resolve();
       } else if (Date.now() - started > timeoutMs) {
         clearInterval(poll);
-        reject(new Error(`Timed out after ${timeoutMs}ms waiting for ${label}`));
+        reject(
+          new Error(`Timed out after ${timeoutMs}ms waiting for ${label}`),
+        );
       }
     }, 50);
   });

@@ -18,7 +18,13 @@ import {
 } from '../../src/sip/transports/sockets';
 import type { Call, SipAccount } from '../../src/types';
 import { nodeSockets } from '../integration/nodeSockets';
-import { nodeAccount, OWN_SUBSCRIBERS, PASSWORD, waitFor } from './fixture';
+import {
+  nodeAccount,
+  OWN_SUBSCRIBERS,
+  PASSWORD,
+  STREAM,
+  waitFor,
+} from './fixture';
 import {
   fakeMicrophone,
   installWebRtc,
@@ -94,7 +100,10 @@ async function party(
   });
   client.on('dtmf:received', ({ tone }) => dtmf.push(tone));
 
-  await client.start({ ...nodeAccount('tcp', username), ...changes }, PASSWORD);
+  await client.start(
+    { ...nodeAccount(STREAM, username), ...changes },
+    PASSWORD,
+  );
   await waitFor(
     () => client.registrationStatus.state === 'registered',
     `${username} registration`,

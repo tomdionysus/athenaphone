@@ -40,6 +40,8 @@ bind = 0.0.0.0:5061
 cert_file = /etc/asterisk/keys/asterisk.crt
 priv_key_file = /etc/asterisk/keys/asterisk.key
 method = tlsv1_2
+; ECDHE with AES-GCM or ChaCha20-Poly1305 only, over the EC P-256 key.
+cipher = ECDHE-ECDSA-AES128-GCM-SHA256,ECDHE-ECDSA-AES256-GCM-SHA384,ECDHE-ECDSA-CHACHA20-POLY1305
 external_media_address = ${ASTERISK_EXTERNAL_IP}
 external_signaling_address = ${ASTERISK_EXTERNAL_IP}
 local_net = 172.16.0.0/12

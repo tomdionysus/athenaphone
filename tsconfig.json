@@ -8,6 +8,9 @@
     "**/node_modules",
     "**/Pods",
     "test/integration",
-    "test/athenasip"
+    "test/athenasip",
+    // Runs a Node TLS server, so it is typechecked with Node's types in
+    // test/integration/tsconfig.json rather than with the app's.
+    "__tests__/rsaServer.test.ts"
   ]
 }

@@ -19,7 +19,14 @@ export default async function globalSetup(): Promise<void> {
     process.env.ATHENA_INTEROP_PUBLIC_ADDRESS ||
     process.env.ATHENA_INTEROP_BIND ||
     '127.0.0.1';
-  const port = Number(process.env.ATHENA_INTEROP_SIP_PORT || 5060);
+  // The SIP port, or the TLS port on a node that offers neither UDP nor TCP.
+  const transports = (process.env.ATHENA_INTEROP_TRANSPORTS || 'udp,tcp')
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const port =
+    transports.includes('udp') || transports.includes('tcp')
+      ? Number(process.env.ATHENA_INTEROP_SIP_PORT || 5060)
+      : Number(process.env.ATHENA_INTEROP_TLS_PORT || 5061);
 
   const reachable = await new Promise<boolean>(resolve => {
     const socket = net.connect({ host, port });

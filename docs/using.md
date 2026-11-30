@@ -1,0 +1,55 @@
+# Using the app
+
+## Accounts
+
+**Settings, Add account**, then tap the account to make it active. Only the
+active account registers.
+
+| Field | Notes |
+| --- | --- |
+| Transport | UDP, TCP, TLS, WS or WSS. Choose it first: it sets the default port. |
+| Server, port | The host to connect to, if it is not the domain. Ports default to 5060 for UDP and TCP and 5061 for TLS. |
+| Domain | The SIP domain, the right-hand side of your address. |
+| Username, password | The digest credentials. The password is kept in the Android Keystore. |
+| WebSocket URI | For WS and WSS, such as `wss://pbx.example.com:8089/ws`. |
+| CA certificate | A PEM for a server whose certificate comes from a private CA. |
+| DTMF | Automatic (RFC 4733 when the call negotiates it, SIP INFO otherwise), or forced to either. In-band is offered but sends nothing yet. |
+
+TLS verifies the server against the system trust store, or against the
+account's CA when one is given. There is no way to skip verification.
+
+## Staying online
+
+**Remain in background** (Settings, on by default) runs a foreground service
+with a notification while an account is online, so calls arrive when the app
+is not on screen. Some phones still kill it:
+
+- exempt AthenaPhone from battery optimisation;
+- on phones with an app locker, lock it in the recent-apps view.
+
+## Calls
+
+Inbound calls ring through Android's own call screen. The in-call screen
+offers mute, hold, speaker, the keypad, video and blind transfer. A call that
+ends shows its outcome, such as Busy, Declined or Call ended with its length,
+until you close it or call again.
+
+An offer the phone cannot answer, such as plain RTP, is refused with 488
+before the phone rings.
+
+## Security
+
+- Passwords live in the Android Keystore through `react-native-keychain`,
+  never in app storage.
+- Prefer TLS or WSS. UDP, TCP and `ws://` send signalling in the clear.
+- Media is always encrypted (DTLS-SRTP).
+
+## SIP trace
+
+**Settings, Diagnostics, Verbose SIP logging** writes every SIP message, as
+sent and received, and each call's media state, to the console. Capture it
+with:
+
+```bash
+adb logcat -s ReactNativeJS
+```

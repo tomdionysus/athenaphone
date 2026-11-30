@@ -25,7 +25,13 @@ function message(lines: string[], body = ''): string {
   return lines.join(CRLF) + CRLF + CRLF + body;
 }
 
-const SDP = ['v=0', 'o=- 1 1 IN IP4 192.0.2.50', 's=-', 'm=audio 9 UDP/TLS/RTP/SAVPF 111'].join(CRLF) + CRLF;
+const SDP =
+  [
+    'v=0',
+    'o=- 1 1 IN IP4 192.0.2.50',
+    's=-',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111',
+  ].join(CRLF) + CRLF;
 
 const INVITE = message(
   [
@@ -87,10 +93,7 @@ describe('sipTrace', () => {
     socket.ondata(OK);
 
     const entries = sipTrace.all();
-    expect(entries.map(entry => entry.direction)).toEqual([
-      'sent',
-      'received',
-    ]);
+    expect(entries.map(entry => entry.direction)).toEqual(['sent', 'received']);
     expect(entries[0].summary).toBe('INVITE sip:1001@192.0.2.132 SIP/2.0');
     expect(entries[1].summary).toBe('SIP/2.0 200 OK');
     expect(entries.map(entry => entry.method)).toEqual(['INVITE', 'INVITE']);
@@ -193,7 +196,11 @@ describe('sipTrace', () => {
     const traced = sipTrace.traceSocket(socket, 'UDP');
     // A pound sign is one character and two bytes in UTF-8.
     traced.send(
-      message(['INVITE sip:1001@192.0.2.132 SIP/2.0', 'CSeq: 1 INVITE', 'Subject: £']),
+      message([
+        'INVITE sip:1001@192.0.2.132 SIP/2.0',
+        'CSeq: 1 INVITE',
+        'Subject: £',
+      ]),
     );
 
     const entry = sipTrace.all()[0];

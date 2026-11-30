@@ -6,13 +6,7 @@
 //
 
 import React, { useCallback, useEffect, useMemo } from 'react';
-import {
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TrashIcon } from '../components/Icons';
 import { Row } from '../components/Row';

@@ -2,7 +2,40 @@
 
 What each release shipped, newest first.
 
-## 0.5.0, 2026-10-13
+## 0.5.1
+
+No change to what the app does. The project brought up to the group's
+standards, and React Native moved on a release.
+
+- React Native 0.88.1 and React 19.3 (from 0.87.1 and 19.2). The iOS
+  template moves to a scene delegate. The unused
+  `@react-native/new-app-screen` is gone.
+- The Android `versionName` and `versionCode` come from `package.json`; the
+  app reported 1.0 before.
+- Hosted CI on every push: header blocks, Prettier, ESLint, the typecheck,
+  the unit tests with coverage to Codecov, and a release APK. CodeQL and
+  Dependabot.
+- `__tests__/rsaServer.test.ts` proves the TLS client connects to servers
+  that present RSA certificates (ECDHE-RSA over TLS 1.2, and TLS 1.3), and
+  still refuses one whose CA it does not trust.
+- The Asterisk fixture's certificates are EC P-256, and its TLS and WSS
+  accept only ECDHE-ECDSA with AES-GCM or ChaCha20-Poly1305.
+- The README covers getting the app built, installed and online; use,
+  standards, architecture, building, testing, releasing and the principles
+  and laws each have a document under `docs/`. `CONTRIBUTING.md` added.
+- Every source file carries the header block; Prettier covers the tests.
+  Tags are now `x.y.z`, with the earlier releases retagged.
+- No test phone, account, address or hostname is named in the repository.
+- `npm run test:athenasip` runs against a deployed node too: which
+  transports it offers, a CA file or the system roots, and its own test
+  accounts come from the environment.
+- The tooling's dependencies are past their advisories; `npm audit` is clean.
+
+Verified: `tools/ci.sh check` clean; unit tests 78 of 78; the Asterisk suite
+7 of 7 over UDP, TCP, TLS and WS on the P-256 fixture; a release APK built
+on React Native 0.88.1.
+
+## 0.5.0
 
 - DTMF is sent for real: RFC 4733 when the answer negotiates
   `telephone-event`, SIP INFO otherwise, through a patch that gives
@@ -10,18 +43,18 @@ What each release shipped, newest first.
   INFO or (not yet working) in-band. Incoming INFO DTMF is reported.
 - A key tone plays on the phone for each digit pressed during a call.
 - A failed call no longer leaves its media stats poller running.
-- The PJSIP spike: plain-RTP calls to 2talk from PJSIP's sample app; write-up
-  in `docs/pjsip-spike.md`. Presence scope agreed with AthenaSIP.
+- The PJSIP spike: plain-RTP calls to a commodity provider from PJSIP's sample app; write-up
+  in `TODO/pjsip-spike.md`. Presence scope agreed with AthenaSIP.
 
-Verified: the first 2talk carrier calls through AthenaSIP, inbound with
-audio both ways, and RFC 4733 digits driving 2talk's voicemail; key tones
-heard on the A85. AthenaSIP 0.12.0 passed the suite 93 of 93.
+Verified: the first commodity-carrier calls through AthenaSIP, inbound with
+audio both ways, and RFC 4733 digits driving the carrier's voicemail; key tones
+heard on the test phone. AthenaSIP 0.12.0 passed the suite 93 of 93.
 
-## 0.4.1, 2026-10-08
+## 0.4.1
 
 No app change. Recorded two defects found in live testing.
 
-## 0.4.0, 2026-10-08
+## 0.4.0
 
 - A call's outcome stays on screen until dismissed: Busy, No answer,
   Declined, Unavailable, Could not connect, Connection lost, or Call ended
@@ -38,7 +71,7 @@ No app change. Recorded two defects found in live testing.
 Verified: registration over TLS and TCP from the internet to a public
 AthenaSIP node behind NAT, and inbound video through rtpengine.
 
-## 0.3.0, 2026-10-03
+## 0.3.0
 
 - An offer the phone cannot answer (plain RTP) is refused with 488 before it
   rings, instead of ringing and leaving a missed call.
@@ -51,16 +84,16 @@ AthenaSIP node behind NAT, and inbound video through rtpengine.
 - Android rings for inbound calls; outbound calls no longer wait ~40 s for
   ICE gathering.
 
-Verified on the A85: registration over UDP, TCP and TLS; inbound and
+Verified on the test phone: registration over UDP, TCP and TLS; inbound and
 outbound calls with two-way audio against AthenaSIP; the first inbound video
 call; the 407 challenge on UDP.
 
-## 0.2.1, 2026-09-18
+## 0.2.1
 
 The shared AthenaSIP dark palette, with the rule that the accent marks
 position, never approval. Two text colours lifted to pass 4.5:1 contrast.
 
-## 0.2.0, 2026-09-17
+## 0.2.0
 
 The first release to complete a call: two-way Opus over DTLS-SRTP against
 Asterisk, with the system call UI, hang-up and history.
@@ -73,7 +106,7 @@ Asterisk, with the system call UI, hang-up and history.
   CallKeep needs), one tap placing two calls, and a stop that returned
   before the socket closed.
 
-## 0.1.0, 2026-09-16
+## 0.1.0
 
 The initial build: React Native 0.87, TypeScript, JsSIP and
 react-native-webrtc. SIP over UDP, TCP, TLS and WebSocket; audio and video

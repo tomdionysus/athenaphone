@@ -18,7 +18,16 @@ import {
 } from '../../src/sip/transports/sockets';
 import type { RegistrationStatus, SipTransport } from '../../src/types';
 import { nodeSockets } from '../integration/nodeSockets';
-import { nodeAccount, nodeCaPem, PASSWORD, PORTS, waitFor } from './fixture';
+import {
+  nodeAccount,
+  nodeCaPem,
+  offers,
+  PASSWORD,
+  PORTS,
+  STREAM,
+  USES_SYSTEM_ROOTS,
+  waitFor,
+} from './fixture';
 
 /**
  * AthenaPhone's SIP stack against a live AthenaSIP node.
@@ -30,7 +39,9 @@ import { nodeAccount, nodeCaPem, PASSWORD, PORTS, waitFor } from './fixture';
 
 const up = process.env.ATHENA_NODE_UP === '1';
 const maybeIt = up ? it : it.skip;
-const maybeEach = up ? it.each : it.skip.each;
+/** Run only when the node is up and offers `transport`. */
+const over = (transport: SipTransport) =>
+  up && offers(transport) ? it : it.skip;
 const RESTART_CMD = process.env.ATHENA_SUITE_RESTART_CMD;
 
 beforeAll(() => {
@@ -91,26 +102,30 @@ describe('registration against AthenaSIP', () => {
     return client;
   }
 
-  maybeEach(['udp', 'tcp', 'ws'] as SipTransport[])(
-    'registers over %s',
-    async transport => {
-      await registered(transport);
-    },
-    30_000,
-  );
+  for (const transport of ['udp', 'tcp', 'ws'] as SipTransport[]) {
+    over(transport)(
+      `registers over ${transport}`,
+      async () => {
+        await registered(transport);
+      },
+      30_000,
+    );
+  }
 
-  maybeIt(
-    'registers over tls, verifying the node against the test CA',
+  over('tls')(
+    "registers over tls, verifying the node's certificate",
     async () => {
-      if (!nodeCaPem()) {
-        throw new Error('No ../athenasip/tls/ca/snakeca.crt to verify against');
+      if (!USES_SYSTEM_ROOTS && !nodeCaPem()) {
+        throw new Error(
+          'No CA to verify against: ../athenasip/tls/ca/snakeca.crt, or set ATHENA_INTEROP_CA',
+        );
       }
       await registered('tls');
     },
     30_000,
   );
 
-  (up && PORTS.wss ? it : it.skip)(
+  (up && offers('wss') && PORTS.wss ? it : it.skip)(
     'registers over wss (needs ATHENA_INTEROP_WSS_PORT)',
     async () => {
       await registered('wss');
@@ -118,7 +133,7 @@ describe('registration against AthenaSIP', () => {
     30_000,
   );
 
-  maybeIt(
+  over('tls')(
     'refuses tls when the node is not signed by the trusted CA',
     async () => {
       const client = new SipClient();
@@ -146,7 +161,7 @@ describe('registration against AthenaSIP', () => {
   maybeIt(
     'registers as an RFC 5626 outbound client',
     async () => {
-      await registered('tcp');
+      await registered(STREAM);
       const register = lastRegisterSent() ?? '';
       expect(register).toMatch(/\+sip\.instance="<urn:uuid:[0-9a-f-]+>"/i);
       expect(register).toMatch(/;reg-id=1\b/);
@@ -161,7 +176,7 @@ describe('registration against AthenaSIP', () => {
       const client = new SipClient();
       clients.push(client);
       const registration = watch(client);
-      await client.start(nodeAccount('tcp'), 'wrong-password');
+      await client.start(nodeAccount(STREAM), 'wrong-password');
       await waitFor(() => registration.reached('failed'), 'failure', 15_000);
       const failure = registration.seen.find(s => s.state === 'failed');
       expect(failure?.statusCode).toBe(401);
@@ -172,7 +187,7 @@ describe('registration against AthenaSIP', () => {
   maybeIt(
     'unregisters cleanly',
     async () => {
-      const client = await registered('tcp');
+      const client = await registered(STREAM);
       client.unregister();
       await waitFor(
         () => client.registrationStatus.state === 'unregistered',
@@ -192,7 +207,7 @@ describe('registration against AthenaSIP', () => {
   maybeIt(
     'node answers 555 to RFC 8599 push parameters for a service it lacks',
     async () => {
-      const client = await registered('tcp');
+      const client = await registered(STREAM);
       const statuses = watch(client);
       const ua = (
         client as unknown as {
@@ -240,7 +255,7 @@ describe('registration against AthenaSIP', () => {
   (up && RESTART_CMD ? it : it.skip)(
     're-registers after the node restarts',
     async () => {
-      const client = await registered('tcp');
+      const client = await registered(STREAM);
       const statuses = watch(client);
       execSync(RESTART_CMD!, { stdio: 'ignore', timeout: 60_000 });
       await waitFor(

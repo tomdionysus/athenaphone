@@ -50,7 +50,8 @@ export class StreamTransport {
 
   // Assigned by JsSIP once the transport is attached.
   onconnect: () => void = () => {};
-  ondisconnect: (error: boolean, code?: number, reason?: string) => void = () => {};
+  ondisconnect: (error: boolean, code?: number, reason?: string) => void =
+    () => {};
   ondata: (data: string) => void = () => {};
 
   constructor(
@@ -101,7 +102,8 @@ export class StreamTransport {
     this.socket = socket;
 
     socket.on('data', data => {
-      const chunk = typeof data === 'string' ? Buffer.from(data, 'binary') : data;
+      const chunk =
+        typeof data === 'string' ? Buffer.from(data, 'binary') : data;
       this.buffer = Buffer.concat([this.buffer, chunk]);
       this.drain();
     });
@@ -112,7 +114,10 @@ export class StreamTransport {
 
     socket.on('close', hadError => {
       if (this.connected || this.connecting) {
-        this.fail(hadError ? 'Connection closed after an error' : undefined, !hadError);
+        this.fail(
+          hadError ? 'Connection closed after an error' : undefined,
+          !hadError,
+        );
       }
     });
   }

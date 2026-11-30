@@ -1,3 +1,10 @@
+//
+// AthenaPhone - Open Source SIP Softphone
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
 /**
  * Native modules have no JS implementation under Jest, so each one that the
  * app touches at import time is replaced with a stub here.

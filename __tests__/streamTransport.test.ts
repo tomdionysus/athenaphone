@@ -65,7 +65,8 @@ function connected() {
     received,
     socket,
     feed: (chunk: string | Buffer) => handlers.data?.(chunk),
-    close: (hadError: boolean) => handlers.close?.(hadError as unknown as string),
+    close: (hadError: boolean) =>
+      handlers.close?.(hadError as unknown as string),
   };
 }
 
