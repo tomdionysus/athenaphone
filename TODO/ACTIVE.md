@@ -5,12 +5,11 @@ to [`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
 
 ## Resume here
 
-Current release **0.5.1**: the project brought up to the group's standards
-(hosted CI, CodeQL, Dependabot, Codecov, header blocks, Prettier across the
-tests, `CONTRIBUTING.md`, the docs rewritten), the Asterisk fixture on EC
-P-256, and a test proving the TLS client accepts servers with RSA
-certificates, on React Native 0.88.1. Nothing a user sees changed. The
-release APK built but has not yet been installed on a phone: do that first.
+Current release **0.6.0**: the October work (registration halts on refused
+credentials, ICE servers from the server's configuration URL, a hold and
+resume fix) on top of 0.5.1, which brought the project up to the group's
+standards on React Native 0.88.1. Neither release has been installed on a
+phone yet: do that first, and check registration, a call each way, and hold.
 
 Next: the engine swap, section 1. Check the items under "Waits on the
 maintainer" first.
@@ -96,7 +95,40 @@ failover; no switch to TCP for large messages; OPTIONS answered with no
 capabilities; one registration at a time; codec ordering; digest edge cases.
 Check each once the engine is in.
 
-## 2. Stay registered
+## 2. Keep up with AthenaSIP
+
+What AthenaSIP's `develop` asks of a client. Only `test/interop/up.sh
+--rtpengine` in that repository runs it so far. The current engine already
+copes with its Digest: two
+challenges, SHA-256 then MD5, of which JsSIP keeps only the last and
+answers MD5 (so MD5 must stay last there); one answer per nonce, a
+`stale=true` re-challenge answered once, 423 Min-Expires retried, one
+Call-ID with a rising CSeq across refreshes. Its connection limits (a
+message within 30 s of connecting, idle unregistered connections closed,
+64 KB messages) are met too.
+
+- [ ] **The configuration URL needs HTTPS the phone trusts.** A release
+      build forbids plain HTTP, and `fetch` trusts only the system store,
+      so a node with AthenaSIP's snakeoil certificate cannot be asked.
+      That is right for release: a real node has a publicly trusted
+      certificate (AthenaSIP's `docs/certificates.md`, Let's Encrypt), and
+      AthenaSIP plans nothing server-side. For the fixture:
+      a debug-only network security config (`<debug-overrides>` trusting
+      user CAs, or snakeca.crt bundled into debug builds). It only helps a
+      debug build on the phone; decide.
+- [ ] **The rest of the configuration**: where to signal (`websocket_uris`,
+      `transports`, `nodes`), the realm's registration lifetime and
+      minimum, conference prefixes and push services.
+- [ ] **Failover**: register through the next node when one stops, and two
+      flows with reg-id 1 and 2 on a cluster. JsSIP always sends reg-id=1
+      (the console shims the second), so probably with PJSIP.
+- [ ] **Conferences (RFC 4579)**: a room is `sip:<prefix><name>@realm`,
+      dialled as an ordinary call; a join screen from the config's prefixes.
+      Only under its Lua policy; the builtin one routes no rooms.
+- [ ] **MESSAGE** (RFC 3428) sent and received; 480 shown as not delivered.
+- [ ] **Presence, BLF and PUBLISH**: under Features, after the engine swap.
+
+## 3. Stay registered
 
 - [ ] **Vendor app killers.** Some vendors' app lockers (Blackview's
       `BvApplockService`) kill the app through its foreground service, and
@@ -106,7 +138,7 @@ Check each once the engine is in.
       register.
 - [ ] **Network changes**: re-register on Wi-Fi to cellular.
 
-## 3. Defects
+## 4. Defects
 
 Those marked (current engine) belong to JsSIP or react-native-webrtc and
 should be rechecked, not fixed, once PJSIP is in.
@@ -135,7 +167,7 @@ should be rechecked, not fixed, once PJSIP is in.
       without the RSA server test): a test leaves a handle open. The results
       are unaffected; find it with `--detectOpenHandles`.
 
-## 4. Unverified
+## 5. Unverified
 
 - [ ] The video-call toolbar has never been seen in a call.
 - [ ] A call completed over UDP.
@@ -143,7 +175,7 @@ should be rechecked, not fixed, once PJSIP is in.
 - [ ] One ringing call was not auto-answered; probably a stale hot-reloaded
       copy, since fixed.
 
-## 5. Features
+## 6. Features
 
 - **Presence, busy-lamp field, SIP MESSAGE, message waiting**, all on PJSIP,
   after the engine swap. Scope agreed with AthenaSIP:
@@ -168,7 +200,7 @@ should be rechecked, not fixed, once PJSIP is in.
   recording, do not disturb.
 - An in-app log viewer with a share sheet, and surfacing `SipClient` errors.
 
-## 6. Release and platform
+## 7. Release and platform
 
 - [ ] A distributable release: see the signing key under "Waits on the
       maintainer".

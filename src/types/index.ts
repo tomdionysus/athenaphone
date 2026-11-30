@@ -12,13 +12,6 @@
  * SIP over WebSocket via JsSIP, but nothing above `src/sip` should know that.
  */
 
-//
-// AthenaPhone - Open Source SIP Softphone
-//
-// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
-// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
-//
-
 /**
  * How a SIP account reaches its server. See `src/sip/transports`.
  *
@@ -109,6 +102,13 @@ export interface SipAccount {
   tlsCaPem?: string;
   /** Route all requests via this proxy instead of the domain. */
   outboundProxy?: string;
+  /**
+   * The server's HTTP API, e.g. "https://sip.example.com:8443", for a
+   * server that tells its clients what to use (AthenaSIP's
+   * `/api/v1/subscriber/{realm}/config`). When set, each call asks it for
+   * ICE servers, so TURN credentials are fresh.
+   */
+  configUrl?: string;
   /** REGISTER refresh interval, seconds. */
   registerExpires: number;
   /** Register on app start and keep the registration refreshed. */
@@ -141,6 +141,12 @@ export interface RegistrationStatus {
   registeredAt?: number;
   /** SIP response code from the last REGISTER attempt. */
   statusCode?: number;
+  /**
+   * Epoch ms of the next REGISTER the client will send by itself after a
+   * failure it must wait out (a 403 with Retry-After). Absent when it will
+   * not try again until the account is edited, or when nothing failed.
+   */
+  retryAt?: number;
 }
 
 export type CallDirection = 'inbound' | 'outbound';

@@ -13,6 +13,7 @@ active account registers.
 | Username, password | The digest credentials. The password is kept in the Android Keystore. |
 | WebSocket URI | For WS and WSS, such as `wss://pbx.example.com:8089/ws`. |
 | CA certificate | A PEM for a server whose certificate comes from a private CA. |
+| Server configuration URL | Optional, for a server that tells its clients what to use, such as AthenaSIP's API (`https://<node>:8443`). Before each call the phone asks it for ICE and TURN servers, signed with the account's password, and falls back to the account's own list. It must be HTTPS with a certificate the phone trusts. |
 | DTMF | Automatic (RFC 4733 when the call negotiates it, SIP INFO otherwise), or forced to either. In-band is offered but sends nothing yet. |
 
 TLS verifies the server against the system trust store, or against the
