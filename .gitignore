@@ -79,6 +79,11 @@ yarn-error.log
 # CodeGraph index. Rebuilt locally with `codegraph index`.
 .codegraph/
 
+# Session directives and machine-local facts: the test hardware, its addresses
+# and accounts.
+CLAUDE.md
+CLAUDE.local.md
+
 # Local SIP credentials and provisioning used during development. Never commit
 # a working account: these files hold real PBX passwords.
 *.local.json
