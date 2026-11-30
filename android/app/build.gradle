@@ -97,6 +97,11 @@ android {
         versionCode appVersionCode
         versionName appVersion
     }
+    // Both keys are EC P-256: nothing we sign uses RSA. The debug key is a
+    // public test key in the repository. The release key never is: its path
+    // and passwords come from android/keystore.properties, which is gitignored,
+    // and without that file a release build is signed with the debug key.
+    def releaseKeystore = rootProject.file("keystore.properties")
     signingConfigs {
         debug {
             storeFile file('debug.keystore')
@@ -104,15 +109,23 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (releaseKeystore.exists()) {
+            def props = new Properties()
+            releaseKeystore.withInputStream { props.load(it) }
+            release {
+                storeFile file(props.storeFile)
+                storePassword props.storePassword
+                keyAlias props.keyAlias
+                keyPassword props.keyPassword
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig releaseKeystore.exists() ? signingConfigs.release : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
