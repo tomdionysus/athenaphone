@@ -2,10 +2,10 @@
 
 # AthenaPhone
 
-[![CI](https://github.com/blackravenltd/athenaphone/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/blackravenltd/athenaphone/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/blackravenltd/athenaphone/branch/develop/graph/badge.svg)](https://codecov.io/gh/blackravenltd/athenaphone)
-[![CodeQL](https://github.com/blackravenltd/athenaphone/actions/workflows/codeql.yml/badge.svg?branch=develop)](https://github.com/blackravenltd/athenaphone/actions/workflows/codeql.yml)
-[![Release](https://img.shields.io/github/v/release/blackravenltd/athenaphone)](https://github.com/blackravenltd/athenaphone/releases)
+[![CI](https://github.com/tomdionysus/athenaphone/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/tomdionysus/athenaphone/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/tomdionysus/athenaphone/branch/develop/graph/badge.svg)](https://codecov.io/gh/tomdionysus/athenaphone)
+[![CodeQL](https://github.com/tomdionysus/athenaphone/actions/workflows/codeql.yml/badge.svg?branch=develop)](https://github.com/tomdionysus/athenaphone/actions/workflows/codeql.yml)
+[![Release](https://img.shields.io/github/v/release/tomdionysus/athenaphone)](https://github.com/tomdionysus/athenaphone/releases)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 An open source, standards-compliant SIP softphone for Android: audio and
@@ -13,7 +13,7 @@ video calls through any SIP server you choose, with no proprietary
 components and no hosted service in the middle.
 
 **Status:** works on Android against servers that offer WebRTC media
-(Asterisk with `webrtc = yes`, [AthenaSIP](https://github.com/blackravenltd/athenasip)). Commodity
+(Asterisk with `webrtc = yes`, [AthenaSIP](https://github.com/tomdionysus/athenasip)). Commodity
 providers that offer plain RTP do not work yet; the move to the
 [PJSIP](https://www.pjsip.org) engine that fixes it is the current work. Not
 yet published to an app store. iOS is targeted but has never been built.

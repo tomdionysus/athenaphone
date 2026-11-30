@@ -85,6 +85,6 @@
   "author": "Tom Cully <mail@tomcully.com>",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/blackravenltd/athenaphone.git"
+    "url": "git+ssh://git@github.com/tomdionysus/athenaphone.git"
   }
 }
