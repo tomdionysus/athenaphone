@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AthenaPhone - Open Source SIP Softphone
+
+  Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+  Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+
+  Trust the system's roots and ISRG Root X2. Android only trusts X2 from
+  version 14, and Let's Encrypt's ECDSA chains served without the RSA X1
+  cross-sign reach no other root, so without it Android 7 to 13 cannot verify
+  such a server. X2 is EC P-384, SHA-256 fingerprint
+  69:72:9B:8E:15:A8:6E:FC:17:7A:57:AF:B7:17:1D:FC:64:AD:D2:8C:2F:CA:8C:F1:50:7E:34:45:3C:CB:14:70.
+  Release builds send nothing in the clear.
+-->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="false">
+    <trust-anchors>
+      <certificates src="system" />
+      <certificates src="@raw/isrg_root_x2" />
+    </trust-anchors>
+  </base-config>
+</network-security-config>

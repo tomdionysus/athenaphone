@@ -11,7 +11,7 @@ react-native-webrtc).
 | Media | WebRTC: ICE, DTLS-SRTP, Opus, G.722, G.711 |
 | DTMF | RFC 4733 when negotiated, else SIP INFO; either can be forced per account |
 | Transfer | Blind, via REFER (RFC 3515) |
-| TLS | TLS 1.2 and 1.3; verifies against the system store or the account's CA; accepts the server's RSA or ECDSA certificate |
+| TLS | TLS 1.2 and 1.3; verifies against the system store plus ISRG Root X2 (which Android trusts only from 14), or the account's CA; accepts the server's RSA or ECDSA certificate |
 
 ## Known gaps
 
