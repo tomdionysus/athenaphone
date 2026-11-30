@@ -25,9 +25,20 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 Leave out `-PreactNativeArchitectures` to build every ABI. The version the
 app reports comes from `package.json`.
 
-The release build is signed with the debug key in `android/app`, so it
-installs over a debug build. It is not fit for distribution: a distributable
-release needs its own key, kept out of the repository.
+Both signing keys are EC P-256. A release build is signed with the release
+key when `android/keystore.properties` exists (gitignored), with these lines:
+
+```
+storeFile=/path/to/athenaphone-release.p12
+storePassword=...
+keyAlias=athenaphone
+keyPassword=...
+```
+
+Without it, a release build is signed with the public debug key in
+`android/app`: it installs, but it is not fit for distribution. Android
+refuses to install a build signed with one key over a build signed with
+another; uninstall first.
 
 Over wireless adb an install takes minutes.
 

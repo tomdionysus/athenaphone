@@ -30,8 +30,9 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 That builds a standalone APK for 64-bit phones. Leave out
-`-PreactNativeArchitectures` to build every ABI. The APK is signed with the
-debug key: it installs, but it is not fit for distribution.
+`-PreactNativeArchitectures` to build every ABI. Without a release key it is
+signed with the public debug key: it installs, but it is not fit for
+distribution. [Building](docs/building.md) covers the release key.
 
 ## Set up an account
 

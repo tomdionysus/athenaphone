@@ -8,8 +8,14 @@ to [`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
 Current release **0.6.0**: the October work (registration halts on refused
 credentials, ICE servers from the server's configuration URL, a hold and
 resume fix) on top of 0.5.1, which brought the project up to the group's
-standards on React Native 0.88.1. Neither release has been installed on a
-phone yet: do that first, and check registration, a call each way, and hold.
+standards on React Native 0.88.1.
+
+Since 0.6.0, on `develop`: builds are signed with EC P-256 keys (the
+release key outside the repository), and the app trusts ISRG Root X2, which
+Android 7 to 13 lack. A release build of that is on a test phone and
+registers over TLS to a node with a Let's Encrypt ECDSA chain (REGISTER,
+401, REGISTER, 200 in the trace). Still to check on the phone: a call each
+way, and hold.
 
 Next: the engine swap, section 1. Check the items under "Waits on the
 maintainer" first.
@@ -46,12 +52,8 @@ Not reopened without asking the maintainer.
 
 ## Waits on the maintainer
 
-- [ ] **A release signing key.** Release builds are signed with the stock
-      Android debug key, which is RSA 2048 with SHA-1. Recommended: an EC
-      P-256 key, kept out of the repository and handed to the build through
-      `android/keystore.properties`. Changing the key changes the app's
-      signature, so installed copies must be uninstalled once, losing their
-      accounts.
+- [ ] A call each way and hold on a test phone: someone has to place and
+      answer them.
 
 ## Where things stand
 
@@ -163,6 +165,11 @@ should be rechecked, not fixed, once PJSIP is in.
 - [ ] No way to drop video from a call once added.
 - [ ] Only a contact's first number is dialable.
 - [ ] Bluetooth is offered as an audio route even when nothing is paired.
+- [ ] **Gboard rewrites host names despite `autoCorrect={false}`**: typing
+      `athenasip.com` into Domain gave `AthenaSIP.com`, even as raw key
+      events. Host names are case-insensitive, so it registered, but the
+      field should refuse the rewrite (`keyboardType="url"`, or lower-case
+      the host on save).
 - [ ] A Jest worker fails to exit cleanly after the unit suite (with or
       without the RSA server test): a test leaves a handle open. The results
       are unaffected; find it with `--detectOpenHandles`.
