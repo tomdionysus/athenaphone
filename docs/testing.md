@@ -69,6 +69,7 @@ environment before `npm run test:athenasip`:
 | `ATHENA_INTEROP_PUBLIC_ADDRESS`, `ATHENA_INTEROP_REALM` | The host to dial and the SIP domain |
 | `ATHENA_INTEROP_TRANSPORTS` | The transports it offers, such as `tls,wss`; tests for the others are skipped, and TLS stands in for TCP |
 | `ATHENA_INTEROP_TLS_PORT`, `ATHENA_INTEROP_WSS_PORT` | Its ports |
+| `ATHENA_INTEROP_API_URL` | Its API's base URL, such as `https://node.example.com`; the fixture's plain HTTP port by default |
 | `ATHENA_INTEROP_CA` | A PEM file its certificate chains to, or `system` for a public certificate |
 | `ATHENA_INTEROP_OWN_SUBSCRIBERS`, `ATHENA_INTEROP_PASSWORD` | The two subscribers to register as, and their password |
 

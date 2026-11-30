@@ -76,10 +76,13 @@ const CA_SETTING =
 
 export const USES_SYSTEM_ROOTS = CA_SETTING === 'system';
 
-/** The node's plain HTTP API, which serves the subscriber's configuration. */
-export const API_URL = `http://${NODE_HOST}:${Number(
-  env.ATHENA_INTEROP_API_PORT || 8080,
-)}`;
+/**
+ * The node's API, which serves the subscriber's configuration: the fixture's
+ * plain HTTP port, or ATHENA_INTEROP_API_URL for a deployed node's HTTPS.
+ */
+export const API_URL =
+  env.ATHENA_INTEROP_API_URL ||
+  `http://${NODE_HOST}:${Number(env.ATHENA_INTEROP_API_PORT || 8080)}`;
 
 /** Subscribers the fixture provisioned, in order; 1001..1004 by default. */
 export const SUBSCRIBERS = (
