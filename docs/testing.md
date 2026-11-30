@@ -61,6 +61,17 @@ CA it trusts.
   resume, DTMF over INFO, BYE from each end, CANCEL, and 486 reported as
   busy.
 
+Against a deployed node rather than the runner's, describe the node in the
+environment before `npm run test:athenasip`:
+
+| Variable | Meaning |
+| --- | --- |
+| `ATHENA_INTEROP_PUBLIC_ADDRESS`, `ATHENA_INTEROP_REALM` | The host to dial and the SIP domain |
+| `ATHENA_INTEROP_TRANSPORTS` | The transports it offers, such as `tls,wss`; tests for the others are skipped, and TLS stands in for TCP |
+| `ATHENA_INTEROP_TLS_PORT`, `ATHENA_INTEROP_WSS_PORT` | Its ports |
+| `ATHENA_INTEROP_CA` | A PEM file its certificate chains to, or `system` for a public certificate |
+| `ATHENA_INTEROP_OWN_SUBSCRIBERS`, `ATHENA_INTEROP_PASSWORD` | The two subscribers to register as, and their password |
+
 Calls use [werift](https://github.com/shinyoshiaki/werift-webrtc) as WebRTC
 and a fake microphone that sends RTP; `test/athenasip/media.ts` covers the
 three things werift needs that the phone's libwebrtc does not. RFC 4733 DTMF
