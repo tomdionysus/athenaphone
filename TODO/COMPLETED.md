@@ -2,7 +2,7 @@
 
 What each release shipped, newest first.
 
-## 0.5.0, 2026-10-13
+## 0.5.0
 
 - DTMF is sent for real: RFC 4733 when the answer negotiates
   `telephone-event`, SIP INFO otherwise, through a patch that gives
@@ -10,18 +10,18 @@ What each release shipped, newest first.
   INFO or (not yet working) in-band. Incoming INFO DTMF is reported.
 - A key tone plays on the phone for each digit pressed during a call.
 - A failed call no longer leaves its media stats poller running.
-- The PJSIP spike: plain-RTP calls to 2talk from PJSIP's sample app; write-up
+- The PJSIP spike: plain-RTP calls to a commodity provider from PJSIP's sample app; write-up
   in `TODO/2026-10-11-pjsip-spike.md`. Presence scope agreed with AthenaSIP.
 
-Verified: the first 2talk carrier calls through AthenaSIP, inbound with
-audio both ways, and RFC 4733 digits driving 2talk's voicemail; key tones
-heard on the A85. AthenaSIP 0.12.0 passed the suite 93 of 93.
+Verified: the first commodity-carrier calls through AthenaSIP, inbound with
+audio both ways, and RFC 4733 digits driving the carrier's voicemail; key tones
+heard on the test phone. AthenaSIP 0.12.0 passed the suite 93 of 93.
 
-## 0.4.1, 2026-10-08
+## 0.4.1
 
 No app change. Recorded two defects found in live testing.
 
-## 0.4.0, 2026-10-08
+## 0.4.0
 
 - A call's outcome stays on screen until dismissed: Busy, No answer,
   Declined, Unavailable, Could not connect, Connection lost, or Call ended
@@ -38,7 +38,7 @@ No app change. Recorded two defects found in live testing.
 Verified: registration over TLS and TCP from the internet to a public
 AthenaSIP node behind NAT, and inbound video through rtpengine.
 
-## 0.3.0, 2026-10-03
+## 0.3.0
 
 - An offer the phone cannot answer (plain RTP) is refused with 488 before it
   rings, instead of ringing and leaving a missed call.
@@ -51,16 +51,16 @@ AthenaSIP node behind NAT, and inbound video through rtpengine.
 - Android rings for inbound calls; outbound calls no longer wait ~40 s for
   ICE gathering.
 
-Verified on the A85: registration over UDP, TCP and TLS; inbound and
+Verified on the test phone: registration over UDP, TCP and TLS; inbound and
 outbound calls with two-way audio against AthenaSIP; the first inbound video
 call; the 407 challenge on UDP.
 
-## 0.2.1, 2026-09-18
+## 0.2.1
 
 The shared AthenaSIP dark palette, with the rule that the accent marks
 position, never approval. Two text colours lifted to pass 4.5:1 contrast.
 
-## 0.2.0, 2026-09-17
+## 0.2.0
 
 The first release to complete a call: two-way Opus over DTLS-SRTP against
 Asterisk, with the system call UI, hang-up and history.
@@ -73,7 +73,7 @@ Asterisk, with the system call UI, hang-up and history.
   CallKeep needs), one tap placing two calls, and a stop that returned
   before the socket closed.
 
-## 0.1.0, 2026-09-16
+## 0.1.0
 
 The initial build: React Native 0.87, TypeScript, JsSIP and
 react-native-webrtc. SIP over UDP, TCP, TLS and WebSocket; audio and video
