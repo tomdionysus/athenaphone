@@ -10,12 +10,13 @@
     "test": "jest",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test/integration && tsc --noEmit -p test/athenasip",
     "lint:fix": "eslint . --ext .ts,.tsx --fix",
-    "format": "prettier --write \"src/**/*.{ts,tsx}\" App.tsx index.js",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"__tests__/**/*.{ts,tsx}\" \"test/**/*.ts\" App.tsx index.js",
     "test:watch": "jest --watch",
     "check": "npm run typecheck && npm run lint && npm test",
     "postinstall": "patch-package",
     "test:integration": "jest --config jest.integration.config.js --runInBand",
-    "test:athenasip": "scripts/test-athenasip.sh"
+    "test:athenasip": "scripts/test-athenasip.sh",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"__tests__/**/*.{ts,tsx}\" \"test/**/*.ts\" App.tsx index.js"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^3.1.1",

@@ -71,7 +71,10 @@ export const reactNativeSockets: SocketFactories = {
   },
 
   connectStream({ host, port }, onReady) {
-    return TcpSocket.createConnection({ host, port }, onReady) as unknown as StreamSocket;
+    return TcpSocket.createConnection(
+      { host, port },
+      onReady,
+    ) as unknown as StreamSocket;
   },
 
   connectTls({ host, port, ca }, onReady) {

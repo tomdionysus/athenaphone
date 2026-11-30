@@ -48,7 +48,8 @@ export class UdpTransport {
 
   // Assigned by JsSIP once the transport is attached.
   onconnect: () => void = () => {};
-  ondisconnect: (error: boolean, code?: number, reason?: string) => void = () => {};
+  ondisconnect: (error: boolean, code?: number, reason?: string) => void =
+    () => {};
   ondata: (data: string) => void = () => {};
 
   constructor(
@@ -89,9 +90,17 @@ export class UdpTransport {
       // Only report a disconnect if we had reported a connect, or JsSIP will
       // fault a transport it never saw come up.
       if (wasBound) {
-        this.ondisconnect(true, undefined, error?.message ?? 'UDP socket error');
+        this.ondisconnect(
+          true,
+          undefined,
+          error?.message ?? 'UDP socket error',
+        );
       } else {
-        this.ondisconnect(true, undefined, `Could not bind UDP socket: ${error?.message}`);
+        this.ondisconnect(
+          true,
+          undefined,
+          `Could not bind UDP socket: ${error?.message}`,
+        );
       }
     });
 
@@ -120,8 +129,7 @@ export class UdpTransport {
       return false;
     }
 
-    const payload =
-      typeof message === 'string' ? message : String(message);
+    const payload = typeof message === 'string' ? message : String(message);
     const buffer = Buffer.from(payload, 'utf8');
 
     if (buffer.length > 1300) {

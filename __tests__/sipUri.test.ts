@@ -14,7 +14,9 @@ import {
 
 describe('toSipUri', () => {
   it('qualifies a bare extension with the account domain', () => {
-    expect(toSipUri('1001', 'pbx.example.com')).toBe('sip:1001@pbx.example.com');
+    expect(toSipUri('1001', 'pbx.example.com')).toBe(
+      'sip:1001@pbx.example.com',
+    );
   });
 
   it('does not double-qualify a user@host target', () => {
@@ -25,7 +27,9 @@ describe('toSipUri', () => {
 
   it('leaves a complete URI alone, including sips:', () => {
     expect(toSipUri('sip:bob@x.com', 'pbx.example.com')).toBe('sip:bob@x.com');
-    expect(toSipUri('sips:bob@x.com', 'pbx.example.com')).toBe('sips:bob@x.com');
+    expect(toSipUri('sips:bob@x.com', 'pbx.example.com')).toBe(
+      'sips:bob@x.com',
+    );
   });
 
   it('keeps the characters a PBX accepts and drops the rest', () => {

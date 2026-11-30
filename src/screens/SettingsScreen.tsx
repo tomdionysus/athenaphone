@@ -6,13 +6,7 @@
 //
 
 import React, { useCallback } from 'react';
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Row } from '../components/Row';
 import { Screen } from '../components/Screen';

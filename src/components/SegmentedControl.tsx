@@ -8,7 +8,13 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, radius, space, type as typography, TOUCH_TARGET } from '../theme';
+import {
+  colors,
+  radius,
+  space,
+  type as typography,
+  TOUCH_TARGET,
+} from '../theme';
 
 interface SegmentedControlProps<T extends string> {
   options: { value: T; label: string }[];
@@ -39,7 +45,8 @@ export function SegmentedControl<T extends string>({
               styles.segment,
               selected && styles.segmentSelected,
               pressed && !selected && styles.segmentPressed,
-            ]}>
+            ]}
+          >
             <Text style={[styles.label, selected && styles.labelSelected]}>
               {option.label}
             </Text>

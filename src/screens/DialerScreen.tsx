@@ -6,8 +6,7 @@
 //
 
 import React, { useCallback, useState } from 'react';
-import {
-  Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Dialpad } from '../components/Dialpad';
 import { BackspaceIcon, PhoneIcon, VideoIcon } from '../components/Icons';

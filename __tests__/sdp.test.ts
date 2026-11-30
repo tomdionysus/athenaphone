@@ -9,7 +9,13 @@ import { canAnswerOffer } from '../src/utils/sdp';
 
 const lines = (...parts: string[]) => parts.join('\r\n') + '\r\n';
 
-const session = ['v=0', 'o=- 1 1 IN IP4 10.0.0.1', 's=-', 'c=IN IP4 10.0.0.1', 't=0 0'];
+const session = [
+  'v=0',
+  'o=- 1 1 IN IP4 10.0.0.1',
+  's=-',
+  'c=IN IP4 10.0.0.1',
+  't=0 0',
+];
 const fingerprint = 'a=fingerprint:sha-256 AB:CD';
 
 describe('canAnswerOffer', () => {
@@ -23,7 +29,9 @@ describe('canAnswerOffer', () => {
 
   it('accepts the older RTP/SAVPF spelling with a fingerprint', () => {
     expect(
-      canAnswerOffer(lines(...session, 'm=audio 30000 RTP/SAVPF 111', fingerprint)),
+      canAnswerOffer(
+        lines(...session, 'm=audio 30000 RTP/SAVPF 111', fingerprint),
+      ),
     ).toBe(true);
   });
 

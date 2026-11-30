@@ -345,10 +345,7 @@ class CallControllerImpl {
     void useHistoryStore.getState().recordCall(call);
     // Keep the outcome up when it was not the user's doing and nothing else
     // is on screen; a second leg still in progress takes precedence.
-    if (
-      shouldHoldOutcome(call) &&
-      useCallStore.getState().calls.length === 0
-    ) {
+    if (shouldHoldOutcome(call) && useCallStore.getState().calls.length === 0) {
       store.conclude(call);
     }
 

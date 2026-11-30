@@ -9,7 +9,13 @@ import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useDialogStore, type DialogAction } from '../store/dialogStore';
-import { colors, radius, space, type as typography, TOUCH_TARGET } from '../theme';
+import {
+  colors,
+  radius,
+  space,
+  type as typography,
+  TOUCH_TARGET,
+} from '../theme';
 
 /**
  * Draws whatever `Dialog` has queued.
@@ -37,18 +43,22 @@ export function DialogHost() {
     tone === 'danger'
       ? colors.danger
       : tone === 'cancel'
-        ? colors.textDim
-        : colors.accentText;
+      ? colors.textDim
+      : colors.accentText;
 
   return (
     <Modal
       visible
       transparent
       animationType="fade"
-      onRequestClose={() => dismiss(request.id)}>
+      onRequestClose={() => dismiss(request.id)}
+    >
       <View style={styles.backdrop}>
         {/* Tapping outside is the same as cancelling. */}
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss(request.id)} />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => dismiss(request.id)}
+        />
 
         <View style={styles.sheet}>
           <Text style={typography.title}>{request.title}</Text>
@@ -62,8 +72,14 @@ export function DialogHost() {
                 key={action.label}
                 onPress={() => choose(action)}
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-                <Text style={[styles.actionLabel, { color: colorFor(action.tone) }]}>
+                style={({ pressed }) => [
+                  styles.action,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  style={[styles.actionLabel, { color: colorFor(action.tone) }]}
+                >
                   {action.label}
                 </Text>
               </Pressable>
