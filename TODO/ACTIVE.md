@@ -170,7 +170,6 @@ should be rechecked, not fixed, once PJSIP is in.
 
 - [ ] A distributable release: see the signing key under "Waits on the
       maintainer".
-- [ ] An Android build in hosted CI, once the signing key is settled.
 - [ ] iOS: build it (needs Xcode and CocoaPods) and verify CallKit.
 - [ ] Accessibility pass; a simplified mark for the notification icon;
       landscape and tablet layouts.

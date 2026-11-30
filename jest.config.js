@@ -17,4 +17,9 @@ module.exports = {
   // running, so `npm run check` must not pull it in - it has its own config
   // and its own script.
   testMatch: ['<rootDir>/__tests__/**/*.test.{ts,tsx}'],
+  // Coverage of the app's own sources, written inside the build tree for
+  // tools/ci.sh test to hand to Codecov.
+  collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/*.d.ts'],
+  coverageDirectory: '<rootDir>/build/coverage',
+  coverageReporters: ['lcov', 'text-summary'],
 };
