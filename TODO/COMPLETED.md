@@ -2,6 +2,31 @@
 
 What each release shipped, newest first.
 
+## 0.6.0
+
+Work that was on `develop` but missed 0.5.1.
+
+- **Stop guessing.** A wrong stored password was re-sent on every
+  reconnect, and ten wrong answers ban the phone's address on AthenaSIP for
+  15 minutes. A 401 or 407 after credentials now halts registration until
+  the account is edited; a 403 waits out its Retry-After.
+- **ICE servers from the server's configuration.** An account's optional
+  server configuration URL: before each call the phone fetches
+  `GET /api/v1/subscriber/{realm}/config` with MD5 HTTP Digest
+  (`qop=auth`) and uses its ICE servers, with live TURN credentials, falling
+  back to the account's own list after 4 s or any failure. It must be HTTPS
+  with a certificate the phone trusts.
+- **Hold and resume.** A resume pressed while the hold was still being
+  answered was dropped; the wanted hold state is now kept and applied when
+  the dialog can take it.
+- The badges, links and `package.json` point at the repository's current
+  owner.
+
+Verified: `tools/ci.sh check` clean; unit tests 104 of 104. Earlier, against
+AthenaSIP's develop fixture from Node: `test:athenasip` 121 passed, none
+failed, with the configuration fetch proven by `test/athenasip/config.test.ts`.
+Not yet run on a phone.
+
 ## 0.5.1
 
 No change to what the app does. The project brought up to the group's

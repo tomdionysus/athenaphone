@@ -5,12 +5,11 @@ to [`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
 
 ## Resume here
 
-Current release **0.5.1**: the project brought up to the group's standards
-(hosted CI, CodeQL, Dependabot, Codecov, header blocks, Prettier across the
-tests, `CONTRIBUTING.md`, the docs rewritten), the Asterisk fixture on EC
-P-256, and a test proving the TLS client accepts servers with RSA
-certificates, on React Native 0.88.1. Nothing a user sees changed. The
-release APK built but has not yet been installed on a phone: do that first.
+Current release **0.6.0**: the October work (registration halts on refused
+credentials, ICE servers from the server's configuration URL, a hold and
+resume fix) on top of 0.5.1, which brought the project up to the group's
+standards on React Native 0.88.1. Neither release has been installed on a
+phone yet: do that first, and check registration, a call each way, and hold.
 
 Next: the engine swap, section 1. Check the items under "Waits on the
 maintainer" first.
@@ -99,7 +98,8 @@ Check each once the engine is in.
 ## 2. Keep up with AthenaSIP
 
 What AthenaSIP's `develop` asks of a client. Only `test/interop/up.sh
---rtpengine` in that repository runs it so far. The current engine already copes with its Digest: two
+--rtpengine` in that repository runs it so far. The current engine already
+copes with its Digest: two
 challenges, SHA-256 then MD5, of which JsSIP keeps only the last and
 answers MD5 (so MD5 must stay last there); one answer per nonce, a
 `stale=true` re-challenge answered once, 423 Min-Expires retried, one
@@ -107,17 +107,6 @@ Call-ID with a rising CSeq across refreshes. Its connection limits (a
 message within 30 s of connecting, idle unregistered connections closed,
 64 KB messages) are met too.
 
-- [x] **Stop guessing.** A wrong stored password was re-sent
-      on every reconnect, and ten wrong answers ban the phone's address for
-      15 minutes. A 401 or 407 after credentials now halts registration
-      until the account is edited; a 403 waits out its Retry-After.
-- [x] **ICE servers from the subscriber's configuration.**
-      An account's optional server configuration URL; before each call the
-      phone fetches `GET /api/v1/subscriber/{realm}/config` with MD5 HTTP
-      Digest (`qop=auth`; React Native has no SHA-256) and uses its ICE
-      servers, with live TURN credentials, falling back to the account's own
-      list after 4 s or any failure. Proven against the develop fixture
-      from Node (`test/athenasip/config.test.ts`); not yet on a phone.
 - [ ] **The configuration URL needs HTTPS the phone trusts.** A release
       build forbids plain HTTP, and `fetch` trusts only the system store,
       so a node with AthenaSIP's snakeoil certificate cannot be asked.
@@ -138,15 +127,6 @@ message within 30 s of connecting, idle unregistered connections closed,
       Only under its Lua policy; the builtin one routes no rooms.
 - [ ] **MESSAGE** (RFC 3428) sent and received; 480 shown as not delivered.
 - [ ] **Presence, BLF and PUBLISH**: under Features, after the engine swap.
-- [x] `npm run test:athenasip` against its develop fixture: 101 of
-      103 at first. A resume pressed while the hold
-      was still being answered was dropped by JsSIP; fixed, the wanted hold
-      state is kept and applied when the dialog is ready.
-- [x] **INFO DTMF got 500 from AthenaSIP's develop**, which passed on
-      0.12.0: rtpengine could not inject before RTP flowed. AthenaSIP now
-      forwards an INFO it cannot play end to end. The suite
-      against that: 121 passed, none failed; the restart
-      test skips without `ATHENA_SUITE_RESTART_CMD`, and one is a todo.
 
 ## 3. Stay registered
 
