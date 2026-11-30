@@ -176,7 +176,10 @@ describe('fetchClientConfig', () => {
   it('answers a stale re-challenge once more', async () => {
     const { impl, sent } = fakeFetch([
       { status: 401, challenge: CHALLENGE },
-      { status: 401, challenge: CHALLENGE.replace(/nonce="n1"/g, 'nonce="n2", stale=true') },
+      {
+        status: 401,
+        challenge: CHALLENGE.replace(/nonce="n1"/g, 'nonce="n2", stale=true'),
+      },
       { status: 200, body: CONFIG },
     ]);
     await expect(
