@@ -9,7 +9,8 @@ Current release **0.5.1**: the project brought up to the group's standards
 (hosted CI, CodeQL, Dependabot, Codecov, header blocks, Prettier across the
 tests, `CONTRIBUTING.md`, the docs rewritten), the Asterisk fixture on EC
 P-256, and a test proving the TLS client accepts servers with RSA
-certificates. Nothing a user sees changed.
+certificates, on React Native 0.88.1. Nothing a user sees changed. The
+release APK built but has not yet been installed on a phone: do that first.
 
 Next: the engine swap, section 1. Check the items under "Waits on the
 maintainer" first.
@@ -46,8 +47,6 @@ Not reopened without asking the maintainer.
 
 ## Waits on the maintainer
 
-- [ ] **`CODECOV_TOKEN`** in the repository's Actions secrets. Until then
-      the coverage upload fails softly and the badge reads unknown.
 - [ ] **A release signing key.** Release builds are signed with the stock
       Android debug key, which is RSA 2048 with SHA-1. Recommended: an EC
       P-256 key, kept out of the repository and handed to the build through
@@ -132,6 +131,9 @@ should be rechecked, not fixed, once PJSIP is in.
 - [ ] No way to drop video from a call once added.
 - [ ] Only a contact's first number is dialable.
 - [ ] Bluetooth is offered as an audio route even when nothing is paired.
+- [ ] A Jest worker fails to exit cleanly after the unit suite (with or
+      without the RSA server test): a test leaves a handle open. The results
+      are unaffected; find it with `--detectOpenHandles`.
 
 ## 4. Unverified
 

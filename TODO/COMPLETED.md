@@ -2,6 +2,39 @@
 
 What each release shipped, newest first.
 
+## 0.5.1
+
+No change to what the app does. The project brought up to the group's
+standards, and React Native moved on a release.
+
+- React Native 0.88.1 and React 19.3 (from 0.87.1 and 19.2). The iOS
+  template moves to a scene delegate. The unused
+  `@react-native/new-app-screen` is gone.
+- The Android `versionName` and `versionCode` come from `package.json`; the
+  app reported 1.0 before.
+- Hosted CI on every push: header blocks, Prettier, ESLint, the typecheck,
+  the unit tests with coverage to Codecov, and a release APK. CodeQL and
+  Dependabot.
+- `__tests__/rsaServer.test.ts` proves the TLS client connects to servers
+  that present RSA certificates (ECDHE-RSA over TLS 1.2, and TLS 1.3), and
+  still refuses one whose CA it does not trust.
+- The Asterisk fixture's certificates are EC P-256, and its TLS and WSS
+  accept only ECDHE-ECDSA with AES-GCM or ChaCha20-Poly1305.
+- The README covers getting the app built, installed and online; use,
+  standards, architecture, building, testing, releasing and the principles
+  and laws each have a document under `docs/`. `CONTRIBUTING.md` added.
+- Every source file carries the header block; Prettier covers the tests.
+  Tags are now `x.y.z`, with the earlier releases retagged.
+- No test phone, account, address or hostname is named in the repository.
+- `npm run test:athenasip` runs against a deployed node too: which
+  transports it offers, a CA file or the system roots, and its own test
+  accounts come from the environment.
+- The tooling's dependencies are past their advisories; `npm audit` is clean.
+
+Verified: `tools/ci.sh check` clean; unit tests 78 of 78; the Asterisk suite
+7 of 7 over UDP, TCP, TLS and WS on the P-256 fixture; a release APK built
+on React Native 0.88.1.
+
 ## 0.5.0
 
 - DTMF is sent for real: RFC 4733 when the answer negotiates
