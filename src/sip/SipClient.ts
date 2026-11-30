@@ -29,6 +29,7 @@ import {
   type Call,
   type CallEndReason,
   type DtmfMode,
+  type IceServerConfig,
   type CallState,
   type RegistrationStatus,
   type SipAccount,
@@ -37,6 +38,8 @@ import { TypedEmitter } from '../utils/emitter';
 import { uuidv4 } from '../utils/id';
 import { canAnswerOffer } from '../utils/sdp';
 import { bareUri, toSipUri } from '../utils/sipUri';
+import { fetchClientConfig, usableIceServers } from './ClientConfig';
+import { registrationHalt } from './registrationHalt';
 import { sipTrace } from './SipTrace';
 import { StreamTransport } from './transports/StreamTransport';
 import { UdpTransport } from './transports/UdpTransport';
@@ -65,7 +68,16 @@ interface ManagedSession {
   remoteStream?: MediaStream;
   /** Stops the trace's stats pollers for this leg's peer connections. */
   stopWatching?: (() => void)[];
+  /** The hold state last asked for, applied once the dialog can re-offer. */
+  wantHeld?: boolean;
+  /** Pending retry of a hold or resume JsSIP was not ready to send. */
+  holdTimer?: ReturnType<typeof setTimeout>;
+  holdAttempts?: number;
 }
+
+/** How often, and how many times, a refused hold or resume is retried. */
+const HOLD_RETRY_MS = 100;
+const HOLD_RETRY_LIMIT = 100;
 
 export interface PlaceCallOptions {
   video?: boolean;
@@ -93,6 +105,8 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
   private registration: RegistrationStatus = { state: 'unregistered' };
   /** Set while `stop()` is unwinding, so teardown is not treated as a fault. */
   private shuttingDown = false;
+  /** Pending REGISTER after a failure the server asked us to wait out. */
+  private retryTimer?: ReturnType<typeof setTimeout>;
 
   get currentAccount(): SipAccount | undefined {
     return this.account;
@@ -163,6 +177,22 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
    * transport would briefly hold two.
    */
   async stop(): Promise<void> {
+    this.clearRetry();
+    if (this.ua) {
+      await this.teardown();
+    }
+    // Also clears a failure left on show by halt(), which has no UA.
+    if (this.registration.state !== 'unregistered') {
+      this.setRegistration({ state: 'unregistered' });
+    }
+  }
+
+  /**
+   * Close the UA and its transport, leaving the registration status as it
+   * is. `stop()` then marks the account offline; `halt()` keeps the failure
+   * on show instead.
+   */
+  private async teardown(): Promise<void> {
     const ua = this.ua;
     if (!ua) {
       return;
@@ -211,7 +241,43 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     if (this.ua === ua) {
       this.ua = undefined;
     }
-    this.setRegistration({ state: 'unregistered' });
+  }
+
+  /**
+   * Stop after a REGISTER failure that more attempts would only repeat.
+   *
+   * JsSIP registers again on every reconnect, and a registrar closes a
+   * connection that registered nobody, so a wrong stored password would
+   * otherwise be re-sent every few minutes until the server bans the
+   * address. The UA is closed with the failure left on show; registration
+   * resumes at `retryAt` when the server gave one, or when the account is
+   * next edited or activated, which rebuilds the UA.
+   *
+   * A call in progress is not cut off: the UA stays until the call ends,
+   * and nothing re-registers meanwhile because JsSIP only does so on a
+   * reconnect.
+   */
+  private async halt(ua: UA, retryAt?: number): Promise<void> {
+    if (this.ua !== ua) {
+      return;
+    }
+    const { account, password } = this;
+    if (this.sessions.size === 0) {
+      await this.teardown();
+    }
+    if (retryAt !== undefined && account && password !== undefined) {
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = undefined;
+        void this.start(account, password);
+      }, Math.max(0, retryAt - Date.now()));
+    }
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer !== undefined) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = undefined;
+    }
   }
 
   register(): void {
@@ -249,7 +315,10 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
 
     const wantsVideo = options.video ?? false;
     const uri = toSipUri(target, account.domain);
-    const localStream = await this.captureLocalMedia(wantsVideo);
+    const [localStream, iceServers] = await Promise.all([
+      this.captureLocalMedia(wantsVideo),
+      this.iceServersFor(account),
+    ]);
 
     const call: Call = {
       id: uuidv4(),
@@ -267,7 +336,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
 
     const session = ua.call(uri, {
       mediaStream: localStream as unknown as MediaStream,
-      pcConfig: { iceServers: account.iceServers },
+      pcConfig: { iceServers },
       rtcOfferConstraints: {
         offerToReceiveAudio: true,
         offerToReceiveVideo: wantsVideo,
@@ -293,7 +362,11 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
   async answerCall(callId: string, withVideo?: boolean): Promise<void> {
     const managed = this.require(callId);
     const wantsVideo = withVideo ?? managed.call.hasVideo;
-    const localStream = await this.captureLocalMedia(wantsVideo);
+    const account = this.account;
+    const [localStream, iceServers] = await Promise.all([
+      this.captureLocalMedia(wantsVideo),
+      account ? this.iceServersFor(account) : Promise.resolve([]),
+    ]);
 
     managed.localStream = localStream;
     this.patch(managed, {
@@ -305,7 +378,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
 
     managed.session.answer({
       mediaStream: localStream as unknown as MediaStream,
-      pcConfig: { iceServers: this.account?.iceServers ?? [] },
+      pcConfig: { iceServers },
       rtcAnswerConstraints: {
         offerToReceiveAudio: true,
         offerToReceiveVideo: wantsVideo,
@@ -342,12 +415,39 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     }
   }
 
+  /**
+   * Put the far end on hold, or take it off.
+   *
+   * JsSIP refuses a re-INVITE while another INVITE transaction is pending,
+   * and says so only by returning false: a resume pressed while the hold is
+   * still being answered was silently dropped, leaving the call on hold.
+   * The wanted state is kept instead and applied once the dialog is ready,
+   * so the last press always wins.
+   */
   setHold(callId: string, held: boolean): void {
     const managed = this.require(callId);
-    if (held) {
-      managed.session.hold();
-    } else {
-      managed.session.unhold();
+    managed.wantHeld = held;
+    managed.holdAttempts = 0;
+    this.syncHold(managed);
+  }
+
+  private syncHold(managed: ManagedSession): void {
+    clearTimeout(managed.holdTimer);
+    managed.holdTimer = undefined;
+
+    const { session } = managed;
+    const want = managed.wantHeld;
+    if (want === undefined || session.isEnded()) {
+      return;
+    }
+    if (session.isOnHold().local === want) {
+      return;
+    }
+    const again = () => this.syncHold(managed);
+    const sent = want ? session.hold({}, again) : session.unhold({}, again);
+    if (!sent && (managed.holdAttempts ?? 0) < HOLD_RETRY_LIMIT) {
+      managed.holdAttempts = (managed.holdAttempts ?? 0) + 1;
+      managed.holdTimer = setTimeout(again, HOLD_RETRY_MS);
     }
   }
 
@@ -463,6 +563,33 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
 
   // ----------------------------------------------------------------- internals
 
+  /**
+   * The ICE servers for a new call. With a configuration URL the server is
+   * asked each time, because the TURN credentials it mints expire; if it
+   * cannot be reached the account's own list is used, so a call is never
+   * lost to it.
+   */
+  private async iceServersFor(account: SipAccount): Promise<IceServerConfig[]> {
+    if (!account.configUrl || this.password === undefined) {
+      return account.iceServers;
+    }
+    try {
+      const config = await fetchClientConfig({
+        baseUrl: account.configUrl,
+        realm: account.domain,
+        username: account.authorizationUser || account.username,
+        password: this.password,
+      });
+      return usableIceServers(config.ice_servers);
+    } catch (error) {
+      console.warn(
+        '[sip] client configuration unavailable; using the account ICE servers:',
+        error instanceof Error ? error.message : error,
+      );
+      return account.iceServers;
+    }
+  }
+
   private attachUaHandlers(ua: UA): void {
     ua.on('connecting', ({ attempts }) => {
       this.emit('transport:state', { connected: false, attempts });
@@ -500,11 +627,21 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     });
 
     ua.on('registrationFailed', ({ cause, response }) => {
+      const halt = registrationHalt(
+        response?.status_code,
+        response?.getHeader('retry-after'),
+      );
       this.setRegistration({
         state: 'failed',
-        reason: cause ?? 'Registration failed',
+        reason: halt?.reason ?? cause ?? 'Registration failed',
         statusCode: response?.status_code,
+        retryAt: halt?.retryAt,
       });
+      if (halt) {
+        // Deferred so the UA is not closed from inside its own response
+        // handling.
+        setTimeout(() => void this.halt(ua, halt.retryAt), 0);
+      }
     });
 
     ua.on('newRTCSession', (event: RTCSessionEvent) => {
@@ -749,6 +886,8 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
 
   /** Stop camera and microphone capture so the hardware indicator clears. */
   private releaseStreams(managed: ManagedSession): void {
+    clearTimeout(managed.holdTimer);
+    managed.holdTimer = undefined;
     for (const stop of managed.stopWatching?.splice(0) ?? []) {
       stop();
     }

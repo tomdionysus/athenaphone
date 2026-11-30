@@ -96,7 +96,60 @@ failover; no switch to TCP for large messages; OPTIONS answered with no
 capabilities; one registration at a time; codec ordering; digest edge cases.
 Check each once the engine is in.
 
-## 2. Stay registered
+## 2. Keep up with AthenaSIP
+
+What AthenaSIP's `develop` asks of a client, from its session on 2026-10-26.
+No released node has it; only `test/interop/up.sh --rtpengine` in that
+repository runs it. The current engine already copes with its Digest: two
+challenges, SHA-256 then MD5, of which JsSIP keeps only the last and
+answers MD5 (so MD5 must stay last there); one answer per nonce, a
+`stale=true` re-challenge answered once, 423 Min-Expires retried, one
+Call-ID with a rising CSeq across refreshes. Its connection limits (a
+message within 30 s of connecting, idle unregistered connections closed,
+64 KB messages) are met too.
+
+- [x] **Stop guessing** (2026-10-26). A wrong stored password was re-sent
+      on every reconnect, and ten wrong answers ban the phone's address for
+      15 minutes. A 401 or 407 after credentials now halts registration
+      until the account is edited; a 403 waits out its Retry-After.
+- [x] **ICE servers from the subscriber's configuration** (2026-10-27).
+      An account's optional server configuration URL; before each call the
+      phone fetches `GET /api/v1/subscriber/{realm}/config` with MD5 HTTP
+      Digest (`qop=auth`; React Native has no SHA-256) and uses its ICE
+      servers, with live TURN credentials, falling back to the account's own
+      list after 4 s or any failure. Proven against the develop fixture
+      from Node (`test/athenasip/config.test.ts`); not yet on the A85.
+- [ ] **The configuration URL needs HTTPS the phone trusts.** A release
+      build forbids plain HTTP, and `fetch` trusts only the system store,
+      so a node with AthenaSIP's snakeoil certificate cannot be asked.
+      That is right for release: a real node has a publicly trusted
+      certificate (AthenaSIP's `docs/certificates.md`, Let's Encrypt), and
+      AthenaSIP plans nothing server-side (2026-10-27). For the fixture:
+      a debug-only network security config (`<debug-overrides>` trusting
+      user CAs, or snakeca.crt bundled into debug builds). It only helps a
+      debug build on the phone; decide.
+- [ ] **The rest of the configuration**: where to signal (`websocket_uris`,
+      `transports`, `nodes`), the realm's registration lifetime and
+      minimum, conference prefixes and push services.
+- [ ] **Failover**: register through the next node when one stops, and two
+      flows with reg-id 1 and 2 on a cluster. JsSIP always sends reg-id=1
+      (the console shims the second), so probably with PJSIP.
+- [ ] **Conferences (RFC 4579)**: a room is `sip:<prefix><name>@realm`,
+      dialled as an ordinary call; a join screen from the config's prefixes.
+      Only under its Lua policy; the builtin one routes no rooms.
+- [ ] **MESSAGE** (RFC 3428) sent and received; 480 shown as not delivered.
+- [ ] **Presence, BLF and PUBLISH**: under Features, after the engine swap.
+- [x] `npm run test:athenasip` against its develop fixture (84d8c1f,
+      2026-10-27): 101 of 103 at first. A resume pressed while the hold
+      was still being answered was dropped by JsSIP; fixed, the wanted hold
+      state is kept and applied when the dialog is ready.
+- [x] **INFO DTMF got 500 from AthenaSIP's develop**, which passed on
+      0.12.0: rtpengine could not inject before RTP flowed. AthenaSIP now
+      forwards an INFO it cannot play end to end (f001aab). The suite
+      against f001aab (2026-10-27): 121 passed, none failed; the restart
+      test skips without `ATHENA_SUITE_RESTART_CMD`, and one is a todo.
+
+## 3. Stay registered
 
 - [ ] **Vendor app killers.** Some vendors' app lockers (Blackview's
       `BvApplockService`) kill the app through its foreground service, and
@@ -106,7 +159,7 @@ Check each once the engine is in.
       register.
 - [ ] **Network changes**: re-register on Wi-Fi to cellular.
 
-## 3. Defects
+## 4. Defects
 
 Those marked (current engine) belong to JsSIP or react-native-webrtc and
 should be rechecked, not fixed, once PJSIP is in.
@@ -135,7 +188,7 @@ should be rechecked, not fixed, once PJSIP is in.
       without the RSA server test): a test leaves a handle open. The results
       are unaffected; find it with `--detectOpenHandles`.
 
-## 4. Unverified
+## 5. Unverified
 
 - [ ] The video-call toolbar has never been seen in a call.
 - [ ] A call completed over UDP.
@@ -143,7 +196,7 @@ should be rechecked, not fixed, once PJSIP is in.
 - [ ] One ringing call was not auto-answered; probably a stale hot-reloaded
       copy, since fixed.
 
-## 5. Features
+## 6. Features
 
 - **Presence, busy-lamp field, SIP MESSAGE, message waiting**, all on PJSIP,
   after the engine swap. Scope agreed with AthenaSIP:
@@ -168,7 +221,7 @@ should be rechecked, not fixed, once PJSIP is in.
   recording, do not disturb.
 - An in-app log viewer with a share sheet, and surfacing `SipClient` errors.
 
-## 6. Release and platform
+## 7. Release and platform
 
 - [ ] A distributable release: see the signing key under "Waits on the
       maintainer".
