@@ -12,51 +12,22 @@
 // certificate verifies. Skipped when the fixture is not reachable;
 // ENGINE_TEST_SERVER names it (default 127.0.0.1) and ENGINE_TEST_CA its CA.
 
-#include <arpa/inet.h>
 #include <gtest/gtest.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include <chrono>
 #include <condition_variable>
-#include <cstdlib>
-#include <fstream>
 #include <mutex>
 #include <optional>
-#include <sstream>
 #include <vector>
 
 #include "engine/engine.h"
+#include "engine/test/fixture.h"
 
 namespace athenaphone::engine {
 namespace {
 
 using State = Registration::State;
 using namespace std::chrono_literals;
-
-const char* server() {
-  const char* name = std::getenv("ENGINE_TEST_SERVER");
-  return name ? name : "127.0.0.1";
-}
-
-bool reachable(const char* address, int port) {
-  int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  sockaddr_in to{};
-  to.sin_family = AF_INET;
-  to.sin_port = htons(static_cast<uint16_t>(port));
-  bool ok = ::inet_pton(AF_INET, address, &to.sin_addr) == 1 && ::connect(fd, reinterpret_cast<sockaddr*>(&to), sizeof(to)) == 0;
-  ::close(fd);
-  return ok;
-}
-
-std::string fixture_ca() {
-  const char* path = std::getenv("ENGINE_TEST_CA");
-  std::ifstream file(path ? path : ENGINE_SOURCE_DIR "/../test/asterisk/tls/ca.crt");
-  std::stringstream pem;
-  pem << file.rdbuf();
-  return pem.str();
-}
 
 class Recorder : public Listener {
  public:
@@ -94,15 +65,6 @@ class Recorder : public Listener {
   std::vector<Registration> _seen;
 };
 
-AccountSettings fixture_account(Transport transport) {
-  AccountSettings settings;
-  settings.username = "1001";
-  settings.domain = server();
-  settings.transport = transport;
-  settings.register_expires = 60;
-  return settings;
-}
-
 class RegistrationTest : public ::testing::Test {
  protected:
   static void SetUpTestSuite() {
@@ -116,7 +78,7 @@ class RegistrationTest : public ::testing::Test {
   }
 
   void SetUp() override {
-    if (!reachable(server(), 5060)) GTEST_SKIP() << "the Asterisk fixture is not reachable at " << server();
+    if (!fixture::reachable()) GTEST_SKIP() << "the Asterisk fixture is not reachable at " << fixture::server();
     recorder->clear();
   }
 
@@ -130,43 +92,43 @@ Recorder* RegistrationTest::recorder = nullptr;
 Engine* RegistrationTest::engine = nullptr;
 
 TEST_F(RegistrationTest, RegistersOverUdp) {
-  engine->start(fixture_account(Transport::udp), "athenaphone");
+  engine->start(fixture::account(Transport::udp), "athenaphone");
   auto registered = recorder->wait_for(State::registered);
   ASSERT_TRUE(registered);
   EXPECT_EQ(registered->status_code, 200);
 }
 
 TEST_F(RegistrationTest, RegistersOverTcp) {
-  engine->start(fixture_account(Transport::tcp), "athenaphone");
+  engine->start(fixture::account(Transport::tcp), "athenaphone");
   auto registered = recorder->wait_for(State::registered);
   ASSERT_TRUE(registered);
   EXPECT_EQ(registered->status_code, 200);
 }
 
 TEST_F(RegistrationTest, RegistersOverTlsVerifyingTheServer) {
-  std::string ca = fixture_ca();
+  std::string ca = fixture::ca();
   ASSERT_FALSE(ca.empty()) << "no fixture CA: run test/asterisk/scripts/generate-certs.sh";
-  engine->start(fixture_account(Transport::tls), "athenaphone", ca);
+  engine->start(fixture::account(Transport::tls), "athenaphone", ca);
   auto registered = recorder->wait_for(State::registered);
   ASSERT_TRUE(registered);
   EXPECT_EQ(registered->status_code, 200);
 }
 
 TEST_F(RegistrationTest, RefusesTlsWhenTheServersCaIsNotTrusted) {
-  engine->start(fixture_account(Transport::tls), "athenaphone");
+  engine->start(fixture::account(Transport::tls), "athenaphone");
   EXPECT_TRUE(recorder->wait_for(State::failed));
   EXPECT_FALSE(recorder->wait_for(State::registered, 1s));
 }
 
 TEST_F(RegistrationTest, ReportsAWrongPasswordAsAFailureWith401) {
-  engine->start(fixture_account(Transport::tcp), "wrong-password");
+  engine->start(fixture::account(Transport::tcp), "wrong-password");
   auto failed = recorder->wait_for(State::failed);
   ASSERT_TRUE(failed);
   EXPECT_EQ(failed->status_code, 401);
 }
 
 TEST_F(RegistrationTest, UnregistersOnRequest) {
-  engine->start(fixture_account(Transport::tcp), "athenaphone");
+  engine->start(fixture::account(Transport::tcp), "athenaphone");
   ASSERT_TRUE(recorder->wait_for(State::registered));
   recorder->clear();
   engine->unregister();

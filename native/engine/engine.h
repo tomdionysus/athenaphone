@@ -10,13 +10,15 @@
 // per process too. Events reach the Listener on PJSIP's worker thread; a
 // binding that needs them elsewhere moves them itself.
 //
-// Registration is what it does so far; calls follow (TODO/pjsip-engine.md,
-// step 3).
+// It registers and places, answers, holds and ends calls; DTMF, transfer and
+// video follow (TODO/pjsip-engine.md, step 3).
 
 #pragma once
 
+#include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 
 #include "engine/account.h"
@@ -30,14 +32,41 @@ struct Registration {
   std::string reason;
 };
 
+struct CallStatus {
+  enum class Direction { outbound, inbound };
+  // calling: INVITE sent; early: a provisional answer (ringing); ringing: an
+  // inbound INVITE waiting for us; answering: our 200 sent, no ACK yet;
+  // active: confirmed; ended: gone, with the final code.
+  enum class State { calling, early, ringing, answering, active, ended };
+  int id = -1;
+  Direction direction = Direction::outbound;
+  State state = State::calling;
+  std::string remote;
+  int status_code = 0;  // the last response seen or sent
+  std::string reason;
+  bool local_hold = false;
+  bool remote_hold = false;
+  bool muted = false;
+  bool ended_locally = false;  // we hung up, cancelled or declined
+};
+
+struct MediaStats {
+  unsigned long packets_sent = 0;
+  unsigned long packets_received = 0;
+  std::string codec;  // "opus/48000"
+};
+
 class Listener {
  public:
   virtual ~Listener() = default;
   virtual void on_registration(const Registration& registration) = 0;
+  // Every change to a call, its end included.
+  virtual void on_call(const CallStatus&) {}
 };
 
 struct EngineOptions {
-  int log_level = 1;  // PJSIP's console log level, 0 to 6
+  int log_level = 1;        // PJSIP's console log level, 0 to 6
+  bool null_audio = false;  // no sound device: tests and servers
 };
 
 class Engine {
@@ -61,17 +90,42 @@ class Engine {
 
   Registration registration() const;
 
+  // Call `target`: a SIP URI, or a user part at the account's domain.
+  // Returns the call's id. Throws std::logic_error with no account running.
+  int place_call(const std::string& target);
+  void answer(int id);
+  // Decline an inbound call that has not been answered (486 or 603).
+  void reject(int id, int status_code = 486);
+  // Hang up, or cancel a call not yet answered.
+  void hangup(int id);
+  void hangup_all();
+  void set_hold(int id, bool held);
+  void set_muted(int id, bool muted);
+
+  std::optional<CallStatus> call(int id) const;
+  MediaStats media_stats(int id) const;
+
  private:
   class Account;
+  class SipCall;
   friend class Account;
+  friend class SipCall;
   void report(Registration registration);
+  void report(const CallStatus& call);
+  std::shared_ptr<SipCall> find(int id) const;
+  std::shared_ptr<SipCall> adopt(std::shared_ptr<SipCall> call);
+  void forget(int id);
 
   Listener& _listener;
   mutable std::mutex _mutex;
   Registration _registration;
+  std::string _domain;
   std::unique_ptr<pj::Endpoint> _endpoint;
   std::unique_ptr<Account> _account;
   int _transport_id = -1;
+  // Live calls. Each is let go in its own DISCONNECTED callback; a method
+  // working on one holds it meanwhile.
+  std::map<int, std::shared_ptr<SipCall>> _calls;
 };
 
 }  // namespace athenaphone::engine
