@@ -61,5 +61,7 @@ adb logcat -s ReactNativeJS
 
 **Settings, Diagnostics, PJSIP engine** runs calls on the engine that is
 replacing JsSIP, from the next time the app starts. It is for trying that
-engine while it is built: it has no video or transfer yet, and its SIP
-messages are not in the trace above. It needs a 64-bit ARM phone; elsewhere the app stays on JsSIP.
+engine while it is built: it has no video or transfer yet. Its SIP messages
+are in the trace above, as JsSIP's are, digest responses redacted; the
+engine's own log is under `adb logcat -s AthenaPhoneSip`. It needs a 64-bit
+ARM phone; elsewhere the app stays on JsSIP.

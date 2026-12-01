@@ -78,9 +78,9 @@ ways in all four. One WebSocket connection carried the whole session.
 
 Found on the way: the JsSIP engine's WSS connection to that node is refused
 at the upgrade, "Expected HTTP 101 response but was '403 Forbidden'", where
-the PJSIP engine's, which sends no Origin, is accepted. Likely the node
-refusing the Origin React Native's WebSocket sends; reported to AthenaSIP.
-It goes when JsSIP does.
+the PJSIP engine's, which sends no Origin, is accepted. The node allowed
+only its bare origin and refused the one React Native's WebSocket sends
+(with the port); AthenaSIP has fixed it.
 
 The engine is in the app for Android: `native/android/engine_jni.cpp` (JNI,
 events as JSON), the `android/engine` library that builds it with the SDK's
@@ -97,8 +97,12 @@ threads attach to the JVM. The engine is arm64-v8a only; the module rejects with
 `pjsipMapping.ts`, end reasons grouped as the JsSIP engine's), and
 Settings, Diagnostics, "PJSIP engine" selects it at the next start. ICE servers come from the account's configuration URL as
 for JsSIP, but once, when the account starts. Gaps against `SipClient`: TURN
-(the engine uses STUN only), no SIP trace, video and
-transfer. A registration refused (401, 407, 403) halts as on JsSIP: the
+(the engine uses STUN only), video and transfer. The SIP trace is the
+JsSIP engine's: the engine hands every message over while "Verbose SIP
+logging" is on and `sipTrace` keeps and logs it, digest responses redacted;
+PJSIP's own log stays below the level that prints messages unredacted. A
+Required account refuses a plain-RTP offer with 488 before it rings (the
+JsSIP engine's 488 check), proven against the fixture. A registration refused (401, 407, 403) halts as on JsSIP: the
 engine reports a 403's Retry-After, and PjsipClient drops the engine's
 account, which PJSIP would otherwise keep retrying, until the account is
 edited or the Retry-After runs out; a call up is never cut off.
@@ -110,8 +114,8 @@ On a phone (A85, release build, setting on): the engine loads, trusts the
 system roots plus ISRG Root X2 (read from Android's store into PEM by the
 module, for a TLS account without its own CA), and registers over TLS to
 an AthenaSIP node with a Let's Encrypt ECDSA chain: REGISTER, 401,
-REGISTER, 200 in its trace. PJSIP's log goes to logcat as
-`AthenaPhoneSip`, every SIP message while "Verbose SIP logging" is on.
+REGISTER, 200 in its trace. PJSIP's own log goes to logcat as
+`AthenaPhoneSip`.
 
 The first outbound call there failed, and correctly: the node's 200 to
 REGISTER carried a Service-Route naming a bare IP address over TLS, PJSIP
