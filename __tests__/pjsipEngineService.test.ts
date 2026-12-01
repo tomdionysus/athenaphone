@@ -35,6 +35,7 @@ function native() {
     setMuted: done(),
     sendDtmf: done(),
     call: jest.fn().mockResolvedValue(null),
+    mediaStats: jest.fn().mockResolvedValue(null),
     setLogLevel: done(),
     setMessageTrace: done(),
     addListener: jest.fn(),
@@ -139,6 +140,26 @@ describe('PjsipEngine on Android', () => {
     module.call.mockResolvedValueOnce(JSON.stringify(call));
     await expect(engine.call(7)).resolves.toEqual(call);
     await expect(engine.call(8)).resolves.toBeUndefined();
+  });
+
+  it("reads a call's media counters, and zeros when it has no media", async () => {
+    const { engine, module } = load('android');
+    const stats = {
+      packetsSent: 10,
+      packetsReceived: 9,
+      packetsLost: 1,
+      jitterMs: 2.5,
+      codec: 'opus/48000',
+      publishedAddress: '192.0.2.7:4000',
+    };
+    module.mediaStats.mockResolvedValueOnce(JSON.stringify(stats));
+    await expect(engine.mediaStats(7)).resolves.toEqual(stats);
+    expect(module.mediaStats).toHaveBeenCalledWith(7);
+    await expect(engine.mediaStats(8)).resolves.toMatchObject({
+      packetsSent: 0,
+      packetsReceived: 0,
+      codec: '',
+    });
   });
 
   it('passes a rejection from the engine on', async () => {

@@ -18,6 +18,7 @@ import {
   dtmfMethod,
   endReason,
   haltFor,
+  mediaSummary,
   registrationStatus,
   remoteParty,
 } from '../src/sip/pjsipMapping';
@@ -406,5 +407,41 @@ describe('callChanges', () => {
       endReason: 'local-hangup',
       endedLocally: true,
     });
+  });
+});
+
+describe('mediaSummary', () => {
+  it('says what left, what arrived, what was lost and how', () => {
+    expect(
+      mediaSummary(
+        {
+          packetsSent: 250,
+          packetsReceived: 0,
+          packetsLost: 0,
+          jitterMs: 0,
+          codec: 'PCMU/8000',
+          publishedAddress: '203.0.113.9:4002',
+        },
+        false,
+      ),
+    ).toBe(
+      'PCMU/8000 rtp out=250 in=0 lost=0 jitter=0.0ms at=203.0.113.9:4002',
+    );
+  });
+
+  it('says so when there is no codec or address yet', () => {
+    expect(
+      mediaSummary(
+        {
+          packetsSent: 0,
+          packetsReceived: 0,
+          packetsLost: 0,
+          jitterMs: 0,
+          codec: '',
+          publishedAddress: '',
+        },
+        true,
+      ),
+    ).toBe('no codec srtp out=0 in=0 lost=0 jitter=0.0ms at=?');
   });
 });

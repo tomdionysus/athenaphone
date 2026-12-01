@@ -292,6 +292,18 @@ extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_native
   with_engine(env, [&](Engine& engine) { engine.set_log_level(level); });
 }
 
+extern "C" JNIEXPORT jstring JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeMediaStats(JNIEnv* env, jobject, jint id) {
+  std::string json = with_engine(env, [&](Engine& engine) {
+    MediaStats s = engine.media_stats(id);
+    std::ostringstream out;
+    out << R"({"packetsSent":)" << s.packets_sent << R"(,"packetsReceived":)" << s.packets_received << R"(,"packetsLost":)" << s.packets_lost
+        << R"(,"jitterMs":)" << s.jitter_ms << R"(,"codec":")" << json_text(s.codec) << R"(","publishedAddress":")" << json_text(s.published_address)
+        << "\"}";
+    return out.str();
+  });
+  return json.empty() ? nullptr : env->NewStringUTF(json.c_str());
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeSetMessageTrace(JNIEnv* env, jobject, jboolean on) {
   with_engine(env, [&](Engine& engine) { engine.set_message_trace(on == JNI_TRUE); });
 }

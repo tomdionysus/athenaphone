@@ -28,6 +28,7 @@ import type {
   PjsipAccountSettings,
   PjsipCall,
   PjsipDtmfMethod,
+  PjsipMediaStats,
   PjsipRegistration,
 } from './pjsipTypes';
 import { bareUri } from '../utils/sipUri';
@@ -120,6 +121,23 @@ export function registrationStatus(
     status.registeredAt = previous.registeredAt;
   }
   return status;
+}
+
+/**
+ * A call's media in one trace line, the PJSIP counterpart of the JsSIP
+ * engine's: whether packets leave, arrive and are lost, so a silent call
+ * shows which way it stalled.
+ */
+export function mediaSummary(
+  stats: PjsipMediaStats,
+  encrypted: boolean,
+): string {
+  return (
+    `${stats.codec || 'no codec'} ${encrypted ? 'srtp' : 'rtp'} ` +
+    `out=${stats.packetsSent} in=${stats.packetsReceived} ` +
+    `lost=${stats.packetsLost} jitter=${stats.jitterMs.toFixed(1)}ms ` +
+    `at=${stats.publishedAddress || '?'}`
+  );
 }
 
 /**

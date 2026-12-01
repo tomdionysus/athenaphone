@@ -462,6 +462,8 @@ napi_value media_stats(napi_env env, napi_callback_info info) {
     CHECK(napi_create_object(env, &object));
     set(env, object, "packetsSent", make_number(env, static_cast<double>(stats.packets_sent)));
     set(env, object, "packetsReceived", make_number(env, static_cast<double>(stats.packets_received)));
+    set(env, object, "packetsLost", make_number(env, static_cast<double>(stats.packets_lost)));
+    set(env, object, "jitterMs", make_number(env, stats.jitter_ms));
     set(env, object, "codec", make_string(env, stats.codec));
     set(env, object, "publishedAddress", make_string(env, stats.published_address));
     return object;

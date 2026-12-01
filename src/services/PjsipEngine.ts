@@ -12,6 +12,7 @@ import type {
   PjsipCall,
   PjsipDtmf,
   PjsipDtmfMethod,
+  PjsipMediaStats,
   PjsipMessage,
   PjsipRegistration,
 } from '../sip/pjsipTypes';
@@ -33,6 +34,7 @@ interface NativePjsipEngine {
   setMuted(id: number, muted: boolean): Promise<null>;
   sendDtmf(id: number, digits: string, method: PjsipDtmfMethod): Promise<null>;
   call(id: number): Promise<string | null>;
+  mediaStats(id: number): Promise<string | null>;
   setLogLevel(level: number): Promise<null>;
   setMessageTrace(on: boolean): Promise<null>;
   addListener(event: string): void;
@@ -134,6 +136,21 @@ export const PjsipEngine = {
   async call(id: number): Promise<PjsipCall | undefined> {
     const json = await engine().call(id);
     return json ? (JSON.parse(json) as PjsipCall) : undefined;
+  },
+
+  /** A call's media counters; zeros once the call has no media. */
+  async mediaStats(id: number): Promise<PjsipMediaStats> {
+    const json = await engine().mediaStats(id);
+    return json
+      ? (JSON.parse(json) as PjsipMediaStats)
+      : {
+          packetsSent: 0,
+          packetsReceived: 0,
+          packetsLost: 0,
+          jitterMs: 0,
+          codec: '',
+          publishedAddress: '',
+        };
   },
 
   /** Listen for an engine event; returns the function that stops listening. */

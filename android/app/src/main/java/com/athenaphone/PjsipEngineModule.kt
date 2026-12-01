@@ -124,6 +124,9 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
 
   @ReactMethod fun call(id: Int, promise: Promise) = run(promise) { engine.nativeCall(id) }
 
+  /** A call's media counters, as JSON. */
+  @ReactMethod fun mediaStats(id: Int, promise: Promise) = run(promise) { engine.nativeMediaStats(id) }
+
   /** 4 logs every SIP message to logcat (AthenaPhoneSip); 1 only errors. */
   @ReactMethod fun setLogLevel(level: Int, promise: Promise) = run(promise) { engine.nativeSetLogLevel(level); null }
 

@@ -48,6 +48,10 @@ export interface PjsipDtmf {
 export interface PjsipMediaStats {
   packetsSent: number;
   packetsReceived: number;
+  /** Of those sent to us (RFC 3550 6.4.1). */
+  packetsLost: number;
+  /** The last interarrival jitter measured over what we received. */
+  jitterMs: number;
   codec: string;
   publishedAddress: string;
 }

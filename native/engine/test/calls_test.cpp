@@ -142,6 +142,12 @@ TEST_F(CallsTest, AnEchoCallIsAnsweredAndCarriesOpusBothWays) {
     return stats.packets_sent > 20 && stats.packets_received > 20;
   }));
   EXPECT_EQ(engine->media_stats(id).codec, "opus/48000");
+  // On loopback nothing is lost and the jitter is a few milliseconds at most
+  // (RFC 3550 6.4.1: both measured over what we received).
+  MediaStats stats = engine->media_stats(id);
+  EXPECT_LE(stats.packets_lost, stats.packets_received / 10);
+  EXPECT_GE(stats.jitter_ms, 0.0);
+  EXPECT_LT(stats.jitter_ms, 100.0);
 }
 
 TEST_F(CallsTest, HangingUpEndsTheCallLocally) {

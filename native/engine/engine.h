@@ -59,6 +59,8 @@ struct CallStatus {
 struct MediaStats {
   unsigned long packets_sent = 0;
   unsigned long packets_received = 0;
+  unsigned long packets_lost = 0;  // of those sent to us (RFC 3550 6.4.1)
+  double jitter_ms = 0;            // the last interarrival jitter we measured
   std::string codec;              // "opus/48000"
   std::string published_address;  // what our SDP tells the far end: host:port
 };

@@ -37,6 +37,14 @@ function fakeBinding() {
     sendDtmf: done(),
     setLogLevel: done(),
     setMessageTrace: done(),
+    mediaStats: jest.fn().mockResolvedValue({
+      packetsSent: 100,
+      packetsReceived: 98,
+      packetsLost: 2,
+      jitterMs: 3.25,
+      codec: 'opus/48000',
+      publishedAddress: '192.0.2.7:4000',
+    }),
     on: jest.fn((event: string, listener: Listener) => {
       (listeners[event] ??= []).push(listener);
       return () => {};
@@ -608,6 +616,41 @@ describe('PjsipClient trace', () => {
     expect(binding.setMessageTrace).toHaveBeenLastCalledWith(true);
     client.setTrace(false);
     expect(binding.setMessageTrace).toHaveBeenLastCalledWith(false);
+  });
+
+  it('logs the media of each call with media up every two seconds while on', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const { binding, client, emit } = await started();
+      const call = await client.placeCall('100');
+      client.setTrace(true);
+      jest.advanceTimersByTime(2000);
+      await flush();
+      expect(binding.mediaStats).not.toHaveBeenCalled(); // still connecting
+
+      emit(
+        'call',
+        report({ state: 'active', statusCode: 200, encrypted: true }),
+      );
+      jest.advanceTimersByTime(2000);
+      await flush();
+      expect(binding.mediaStats).toHaveBeenCalledWith(3);
+      expect(log).toHaveBeenCalledWith(
+        `[media] ${call.id.slice(
+          0,
+          8,
+        )} opus/48000 srtp out=100 in=98 lost=2 jitter=3.3ms at=192.0.2.7:4000`,
+      );
+
+      client.setTrace(false);
+      binding.mediaStats.mockClear();
+      jest.advanceTimersByTime(10_000);
+      await flush();
+      expect(binding.mediaStats).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("never sets PJSIP's own log to the level that prints messages unredacted", async () => {

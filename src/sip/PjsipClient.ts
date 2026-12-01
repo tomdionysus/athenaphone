@@ -32,6 +32,7 @@ import {
   callChanges,
   dtmfMethod,
   haltFor,
+  mediaSummary,
   registrationStatus,
   remoteParty,
 } from './pjsipMapping';
@@ -40,6 +41,7 @@ import type {
   PjsipCall,
   PjsipDtmf,
   PjsipDtmfMethod,
+  PjsipMediaStats,
   PjsipMessage,
   PjsipRegistration,
 } from './pjsipTypes';
@@ -64,6 +66,7 @@ export interface PjsipBinding {
   sendDtmf(id: number, digits: string, method: PjsipDtmfMethod): Promise<void>;
   setLogLevel(level: number): Promise<void>;
   setMessageTrace(on: boolean): Promise<void>;
+  mediaStats(id: number): Promise<PjsipMediaStats>;
   on(
     event: 'registration',
     listener: (r: PjsipRegistration) => void,
@@ -75,12 +78,18 @@ export interface PjsipBinding {
 
 const NOT_YET = 'is not available on the PJSIP engine yet';
 
+/** How often the trace logs a call's media, as the JsSIP engine does. */
+const MEDIA_EVERY_MS = 2000;
+
 export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
   private account: SipAccount | undefined;
   private password = '';
   private registration: RegistrationStatus = { state: 'unregistered' };
   /** Live calls, by the app's id, and the engine's id for each. */
-  private readonly live = new Map<string, { call: Call; engineId: number }>();
+  private readonly live = new Map<
+    string,
+    { call: Call; engineId: number; encrypted?: boolean }
+  >();
   private readonly byEngineId = new Map<number, string>();
   /**
    * Reports for an outbound call that arrived before placeCall() learned the
@@ -93,6 +102,8 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   /** Work held back until the last call ends, such as a halt. */
   private afterCalls: (() => void) | undefined;
+  /** Logs each call's media while the trace is on. */
+  private mediaTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     private readonly binding: PjsipBinding,
@@ -285,6 +296,37 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
       this.tracing = enabled;
       this.run(this.binding.setMessageTrace(enabled));
       this.run(this.binding.setLogLevel(enabled ? 3 : 1));
+      if (this.mediaTimer !== undefined) {
+        clearInterval(this.mediaTimer);
+        this.mediaTimer = undefined;
+      }
+      if (enabled) {
+        this.mediaTimer = setInterval(() => this.logMedia(), MEDIA_EVERY_MS);
+      }
+    }
+  }
+
+  /**
+   * Each call with media up, in one line of the trace, as the JsSIP engine
+   * logs its peer connections: the signalling says what was agreed, this
+   * says whether audio then flowed, and which way it stopped.
+   */
+  private logMedia(): void {
+    for (const { call, engineId, encrypted } of this.live.values()) {
+      if (call.state !== 'active' && call.state !== 'held') {
+        continue;
+      }
+      this.binding
+        .mediaStats(engineId)
+        .then(stats =>
+          console.log(
+            `[media] ${call.id.slice(0, 8)} ${mediaSummary(
+              stats,
+              encrypted === true,
+            )}`,
+          ),
+        )
+        .catch(() => undefined);
     }
   }
 
@@ -334,6 +376,7 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
     const id = this.byEngineId.get(reported.id);
     if (id) {
       const entry = this.live.get(id)!;
+      entry.encrypted = reported.encrypted;
       const changes = callChanges(entry.call, reported);
       if (reported.state === 'ended') {
         this.finish(entry.call, changes);

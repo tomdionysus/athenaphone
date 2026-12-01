@@ -805,6 +805,8 @@ MediaStats Engine::media_stats(int id) const {
     pj::StreamStat stat = call->getStreamStat(0);
     stats.packets_sent = stat.rtcp.txStat.pkt;
     stats.packets_received = stat.rtcp.rxStat.pkt;
+    stats.packets_lost = stat.rtcp.rxStat.loss;
+    stats.jitter_ms = stat.rtcp.rxStat.jitterUsec.last / 1000.0;
     pj::StreamInfo info = call->getStreamInfo(0);
     stats.codec = info.codecName + "/" + std::to_string(info.codecClockRate);
     pjmedia_transport_info transport;
