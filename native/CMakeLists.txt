@@ -48,7 +48,7 @@ if(APPLE)
 endif()
 
 # The engine core.
-add_library(engine engine/account.cpp)
+add_library(engine engine/account.cpp engine/engine.cpp)
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(engine PUBLIC engine_pjsip PRIVATE engine_warnings)
 
@@ -59,6 +59,7 @@ target_link_libraries(engine-probe PRIVATE engine_pjsip engine_warnings)
 
 if(ENGINE_BUILD_TESTING)
   find_package(GTest CONFIG REQUIRED)
-  add_executable(engine_tests engine/test/account_test.cpp)
+  add_executable(engine_tests engine/test/account_test.cpp engine/test/registration_test.cpp)
+  target_compile_definitions(engine_tests PRIVATE ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(engine_tests PRIVATE engine GTest::gtest_main engine_warnings)
 endif()
