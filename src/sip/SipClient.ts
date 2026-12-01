@@ -782,14 +782,24 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
       });
     });
 
+    // Each side holds independently (RFC 3264 8.4), so a change on one side
+    // is read against the other side's hold. Our own hold shows first, as
+    // it is the one the user can lift.
     session.on('hold', ({ originator }) => {
-      this.patch(managed, {
-        state: originator === 'local' ? 'held' : 'remote-held',
-      });
+      const heldByUs = originator === 'local' || session.isOnHold().local;
+      this.patch(managed, { state: heldByUs ? 'held' : 'remote-held' });
     });
 
-    session.on('unhold', () => {
-      this.patch(managed, { state: 'active' });
+    session.on('unhold', ({ originator }) => {
+      const { local, remote } = session.isOnHold();
+      const stillHeld = originator === 'local' ? remote : local;
+      this.patch(managed, {
+        state: !stillHeld
+          ? 'active'
+          : originator === 'local'
+          ? 'remote-held'
+          : 'held',
+      });
     });
 
     session.on('newDTMF', (event: IncomingDTMFEvent | OutgoingDTMFEvent) => {

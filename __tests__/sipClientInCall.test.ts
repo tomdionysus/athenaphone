@@ -212,9 +212,36 @@ describe('SipClient hold as each side sees it', () => {
     expect(harness.client.getCall(call.id)?.state).toBe('active');
   });
 
-  it.todo(
-    "stays 'held' when the far end resumes while we still hold it - currently any 'unhold' event, whoever sent it, makes the call 'active'",
-  );
+  it("stays 'held' when the far end holds and resumes while we still hold it", async () => {
+    const harness = await started();
+    const { session, call } = await dial(harness);
+
+    session.localHold = true;
+    session.emit('hold', { originator: 'local' });
+    session.emit('hold', { originator: 'remote' });
+    expect(harness.client.getCall(call.id)?.state).toBe('held');
+    session.emit('unhold', { originator: 'remote' });
+    expect(harness.client.getCall(call.id)?.state).toBe('held');
+
+    session.localHold = false;
+    session.emit('unhold', { originator: 'local' });
+    expect(harness.client.getCall(call.id)?.state).toBe('active');
+  });
+
+  it("is 'remote-held' when we resume while the far end still holds us", async () => {
+    const harness = await started();
+    const { session, call } = await dial(harness);
+    const onHold = session as unknown as {
+      isOnHold: () => { local: boolean; remote: boolean };
+    };
+    onHold.isOnHold = () => ({ local: false, remote: true });
+
+    session.emit('hold', { originator: 'remote' });
+    session.emit('hold', { originator: 'local' });
+    expect(harness.client.getCall(call.id)?.state).toBe('held');
+    session.emit('unhold', { originator: 'local' });
+    expect(harness.client.getCall(call.id)?.state).toBe('remote-held');
+  });
 
   it('sends no re-INVITE when the call is already in the state asked for', async () => {
     const harness = await started();
