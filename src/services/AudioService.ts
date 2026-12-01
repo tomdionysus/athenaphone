@@ -68,10 +68,15 @@ class AudioServiceImpl {
 
   /**
    * Local ringtone for an inbound call, when CallKit is not doing it.
-   * The vibrate pattern is ms on/off, repeated until stopRingtone().
+   * The vibrate pattern is ms on/off, repeated until stopRingtone(); with
+   * "vibrate on ring" off a plain number is passed instead, which
+   * InCallManager takes as no vibration.
    */
   startRingtone(): void {
-    InCallManager.startRingtone('_BUNDLE_', [0, 1000, 800], 'playback', 30);
+    const vibrate = useSettingsStore.getState().vibrateOnRing
+      ? [0, 1000, 800]
+      : 0;
+    InCallManager.startRingtone('_BUNDLE_', vibrate, 'playback', 30);
   }
 
   stopRingtone(): void {

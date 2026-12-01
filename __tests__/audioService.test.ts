@@ -197,9 +197,20 @@ describe('AudioService', () => {
       expect(icm.stopRingback).toHaveBeenCalledTimes(1);
     });
 
-    it.todo(
-      'rings without vibrating when the "vibrate on ring" setting is off - currently startRingtone always passes a vibrate pattern and nothing reads vibrateOnRing',
-    );
+    it('vibrates with the ringtone by default', () => {
+      AudioService.startRingtone();
+      expect(Array.isArray(icm.startRingtone.mock.calls[0][1])).toBe(true);
+    });
+
+    it('rings without vibrating when the "vibrate on ring" setting is off', () => {
+      useSettingsStore.setState({ vibrateOnRing: false });
+
+      AudioService.startRingtone();
+
+      expect(icm.startRingtone).toHaveBeenCalledTimes(1);
+      // InCallManager vibrates only when it is given a pattern array.
+      expect(Array.isArray(icm.startRingtone.mock.calls[0][1])).toBe(false);
+    });
   });
 
   describe('speaker and microphone', () => {
