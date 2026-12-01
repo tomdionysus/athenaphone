@@ -138,15 +138,16 @@ class Engine::SipEndpoint : public pj::Endpoint {
 
 class Engine::Account : public pj::Account {
  public:
-  explicit Account(Engine& engine) : _engine(engine) {}
+  Account(Engine& engine, unsigned generation) : _engine(engine), _generation(generation) {}
   ~Account() override { shutdown(); }
 
-  void onRegState(pj::OnRegStateParam& prm) override { _engine.report(from(prm)); }
+  void onRegState(pj::OnRegStateParam& prm) override { _engine.report(from(prm), _generation); }
 
   void onIncomingCall(pj::OnIncomingCallParam& prm) override;
 
  private:
   Engine& _engine;
+  const unsigned _generation;
 };
 
 // One call leg. Its state is kept here as the app sees it, and reported on
@@ -198,8 +199,10 @@ class Engine::SipCall : public pj::Call {
       unwatch_keys();
       // A refused encrypted offer, under the preferred policy: the same call
       // goes again in plain RTP and the app never sees this attempt end.
-      if (_may_retry_plain && info.lastStatusCode == PJSIP_SC_NOT_ACCEPTABLE_HERE && !snapshot().ended_locally && _engine.retry_in_plain(state.id, _target)) {
-        return;  // `this` may be gone
+      if (_may_retry_plain && info.lastStatusCode == PJSIP_SC_NOT_ACCEPTABLE_HERE && !snapshot().ended_locally &&
+          _engine.schedule_retry_in_plain(state.id, _target)) {
+        _engine.forget(state.id);  // unreported: the retry carries the call on
+        return;
       }
       update(state);
       // PJSIP reuses its call ids, and a Call deleted later would clear and
@@ -210,6 +213,10 @@ class Engine::SipCall : public pj::Call {
       return;
     }
     update(state);
+  }
+
+  void onDtmfDigit(pj::OnDtmfDigitParam& prm) override {
+    if (!prm.digit.empty()) _engine._listener.on_dtmf(snapshot().id, prm.digit[0]);
   }
 
   void onStreamCreated(pj::OnStreamCreatedParam& prm) override {
@@ -421,14 +428,19 @@ void Engine::start(const AccountSettings& settings, const std::string& password,
     config.sipConfig.transportId = _transport_id;
 
     _domain = settings.domain;
-    report({Registration::State::registering, 0, {}});
-    _account = std::make_unique<Account>(*this);
+    unsigned generation;
+    {
+      std::lock_guard lock(_mutex);
+      generation = ++_generation;
+    }
+    report({Registration::State::registering, 0, {}}, generation);
+    _account = std::make_unique<Account>(*this, generation);
     _account->create(config);
 
     if (settings.media_encryption == MediaEncryption::preferred) {
       pj::AccountConfig plain = plain_media_config(settings, password);
       plain.sipConfig.transportId = _transport_id;
-      _plain_account = std::make_unique<Account>(*this);
+      _plain_account = std::make_unique<Account>(*this, generation);
       _plain_account->create(plain);
     }
   } catch (const pj::Error& error) {
@@ -448,11 +460,14 @@ void Engine::unregister() {
 
 void Engine::stop() {
   // Calls go before the accounts they belong to; their destructors end any
-  // still up.
+  // still up. The generation moves on first, so nothing the old account
+  // reports while it is torn down reaches the app.
   std::map<int, std::shared_ptr<SipCall>> calls;
   {
     std::lock_guard lock(_mutex);
+    ++_generation;
     calls.swap(_calls);
+    _pending_retries.clear();
   }
   calls.clear();
   _plain_account.reset();
@@ -475,9 +490,10 @@ Registration Engine::registration() const {
   return _registration;
 }
 
-void Engine::report(Registration registration) {
+void Engine::report(Registration registration, unsigned generation) {
   {
     std::lock_guard lock(_mutex);
+    if (generation != _generation) return;
     _registration = registration;
   }
   _listener.on_registration(registration);
@@ -510,23 +526,58 @@ void Engine::forget(int id) {
   // `call` goes here, unless a method on another thread still holds it.
 }
 
-bool Engine::retry_in_plain(int id, const std::string& target) {
+namespace {
+struct RetryTimer {
+  Engine* engine;
+  int id;
+};
+}  // namespace
+
+bool Engine::schedule_retry_in_plain(int id, const std::string& target) {
   if (!_plain_account) return false;
+  {
+    std::lock_guard lock(_mutex);
+    _pending_retries[id] = target;
+  }
+  auto* timer = new RetryTimer{this, id};
+  if (pjsua_schedule_timer2(&Engine::on_retry_timer, timer, 0) != PJ_SUCCESS) {
+    delete timer;
+    std::lock_guard lock(_mutex);
+    _pending_retries.erase(id);
+    return false;
+  }
+  return true;
+}
+
+void Engine::on_retry_timer(void* data) {
+  std::unique_ptr<RetryTimer> timer(static_cast<RetryTimer*>(data));
+  timer->engine->retry_in_plain(timer->id);
+}
+
+void Engine::retry_in_plain(int id) {
+  std::string target;
+  {
+    std::lock_guard lock(_mutex);
+    auto found = _pending_retries.find(id);
+    if (found == _pending_retries.end()) return;  // hung up meanwhile
+    target = found->second;
+    _pending_retries.erase(found);
+  }
+  if (!_plain_account) return;
   auto retry = std::make_shared<SipCall>(*this, *_plain_account, id, CallStatus::Direction::outbound, PJSUA_INVALID_ID, target);
+  adopt(id, retry);
   try {
     pj::CallOpParam param = audio_only();
     retry->makeCall(target, param);
   } catch (const pj::Error&) {
-    return false;
+    forget(id);
+    CallStatus ended;
+    ended.id = id;
+    ended.state = CallStatus::State::ended;
+    ended.status_code = PJSIP_SC_NOT_ACCEPTABLE_HERE;
+    ended.reason = "Not Acceptable Here";
+    report(ended);
   }
-  std::shared_ptr<SipCall> refused;
-  {
-    std::lock_guard lock(_mutex);
-    auto found = _calls.find(id);
-    if (found != _calls.end()) refused = std::move(found->second);
-    _calls[id] = retry;
-  }
-  return true;  // `refused`, the caller, may be destroyed on return
 }
 
 void Engine::Account::onIncomingCall(pj::OnIncomingCallParam& prm) {
@@ -584,6 +635,20 @@ void Engine::reject(int id, int status_code) {
 }
 
 void Engine::hangup(int id) {
+  bool cancelled_retry;
+  {
+    std::lock_guard lock(_mutex);
+    cancelled_retry = _pending_retries.erase(id) > 0;
+  }
+  if (cancelled_retry) {
+    CallStatus ended;
+    ended.id = id;
+    ended.direction = CallStatus::Direction::outbound;
+    ended.state = CallStatus::State::ended;
+    ended.ended_locally = true;
+    report(ended);
+    return;
+  }
   auto call = find(id);
   if (!call || call->snapshot().state == CallStatus::State::ended) return;
   call->mark_ended_locally();
@@ -602,6 +667,26 @@ void Engine::hangup_all() {
 
 void Engine::set_hold(int id, bool held) {
   if (auto call = find(id)) call->request_hold(held);
+}
+
+void Engine::send_dtmf(int id, const std::string& digits, DtmfMethod method) {
+  auto call = find(id);
+  if (!call) return;
+  pj::CallSendDtmfParam param;
+  param.digits = digits;
+  param.method = method == DtmfMethod::info ? PJSUA_DTMF_METHOD_SIP_INFO : PJSUA_DTMF_METHOD_RFC2833;
+  try {
+    call->sendDtmf(param);
+  } catch (const pj::Error& error) {
+    // PJSIP refuses RFC 4733 when the answer has no telephone-event.
+    if (method != DtmfMethod::automatic) throw std::runtime_error("PJSIP could not send DTMF: " + error.info());
+    param.method = PJSUA_DTMF_METHOD_SIP_INFO;
+    try {
+      call->sendDtmf(param);
+    } catch (const pj::Error& info_error) {
+      throw std::runtime_error("PJSIP could not send DTMF: " + info_error.info());
+    }
+  }
 }
 
 void Engine::keys_ready(int id) {

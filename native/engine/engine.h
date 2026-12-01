@@ -63,7 +63,13 @@ class Listener {
   virtual void on_registration(const Registration& registration) = 0;
   // Every change to a call, its end included.
   virtual void on_call(const CallStatus&) {}
+  // A DTMF digit received on a call, by RFC 4733 or SIP INFO.
+  virtual void on_dtmf(int /*call_id*/, char /*digit*/) {}
 };
+
+// automatic: RFC 4733 when the call negotiated telephone-event, SIP INFO
+// otherwise.
+enum class DtmfMethod { automatic, rfc4733, info };
 
 struct EngineOptions {
   int log_level = 1;        // PJSIP's console log level, 0 to 6
@@ -102,6 +108,8 @@ class Engine {
   void hangup_all();
   void set_hold(int id, bool held);
   void set_muted(int id, bool muted);
+  // Throws std::runtime_error when the digits cannot be sent that way.
+  void send_dtmf(int id, const std::string& digits, DtmfMethod method = DtmfMethod::automatic);
 
   std::optional<CallStatus> call(int id) const;
   MediaStats media_stats(int id) const;
@@ -112,14 +120,20 @@ class Engine {
   class SipEndpoint;
   friend class Account;
   friend class SipCall;
-  void report(Registration registration);
+  // Reports from an account that is no longer current (stopped, or being
+  // torn down) are dropped: the app never hears about an account it left.
+  void report(Registration registration, unsigned generation);
   void report(const CallStatus& call);
   std::shared_ptr<SipCall> find(int id) const;
   void adopt(int id, std::shared_ptr<SipCall> call);
   void forget(int id);
   // A preferred-encryption call refused with 488: place it again in plain
-  // RTP under the same id. True when the retry is under way.
-  bool retry_in_plain(int id, const std::string& target);
+  // RTP under the same id, from PJSIP's timer, not from inside the refused
+  // call's callback while its media is still being torn down. True when the
+  // retry is scheduled.
+  bool schedule_retry_in_plain(int id, const std::string& target);
+  void retry_in_plain(int id);
+  static void on_retry_timer(void* data);
   // A call's SRTP keys are in place: apply any hold it was waiting with.
   void keys_ready(int id);
 
@@ -133,7 +147,11 @@ class Engine {
   // retries; absent unless the account prefers encryption.
   std::unique_ptr<Account> _plain_account;
   int _transport_id = -1;
-  int _next_id = 1;  // the engine's own call ids, never reused
+  int _next_id = 1;          // the engine's own call ids, never reused
+  unsigned _generation = 0;  // which account is current; moved on by start and stop
+  // Plain-RTP retries scheduled and not yet placed: id to target. A hang-up
+  // in between cancels one.
+  std::map<int, std::string> _pending_retries;
   // Live calls. Each is let go in its own DISCONNECTED callback; a method
   // working on one holds it meanwhile.
   std::map<int, std::shared_ptr<SipCall>> _calls;
