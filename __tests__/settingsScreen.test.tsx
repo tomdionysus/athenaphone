@@ -244,10 +244,42 @@ describe('accounts', () => {
     expect(hasText(root, 'Delete')).toBe(false);
   });
 
+  it('asks before deleting an account, and says the password goes too', async () => {
+    seed();
+    const { root } = render();
+    await hold(byText(root, 'Office', 'onLongPress'));
+    await tap(byText(root, 'Delete'));
+
+    expect(hasText(root, 'Delete Office?')).toBe(true);
+    expect(
+      hasText(
+        root,
+        'The account and its password in the device keychain are removed. This cannot be undone.',
+      ),
+    ).toBe(true);
+    expect(useAccountStore.getState().accounts).toEqual([office, home]);
+    expect(jest.mocked(Keychain).resetGenericPassword).not.toHaveBeenCalled();
+    expect(controller.connectActiveAccount).not.toHaveBeenCalled();
+  });
+
+  it('keeps the account when deleting is cancelled', async () => {
+    seed();
+    const { root } = render();
+    await hold(byText(root, 'Office', 'onLongPress'));
+    await tap(byText(root, 'Delete'));
+    await tap(byText(root, 'Cancel'));
+
+    expect(hasText(root, 'Delete Office?')).toBe(false);
+    expect(useAccountStore.getState().accounts).toEqual([office, home]);
+    expect(jest.mocked(Keychain).resetGenericPassword).not.toHaveBeenCalled();
+    expect(controller.connectActiveAccount).not.toHaveBeenCalled();
+  });
+
   it('deletes an account, its password, and reconnects what is left', async () => {
     seed();
     const { root } = render();
     await hold(byText(root, 'Office', 'onLongPress'));
+    await tap(byText(root, 'Delete'));
     await tap(byText(root, 'Delete'));
 
     expect(useAccountStore.getState().accounts).toEqual([home]);

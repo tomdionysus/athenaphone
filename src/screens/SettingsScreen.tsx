@@ -66,9 +66,18 @@ export function SettingsScreen({ onEditAccount }: SettingsScreenProps) {
             label: 'Delete',
             tone: 'danger',
             onPress: () => {
-              void removeAccount(account.id).then(() =>
-                CallController.connectActiveAccount(),
-              );
+              void Dialog.confirm({
+                title: `Delete ${account.name}?`,
+                message:
+                  'The account and its password in the device keychain are removed. This cannot be undone.',
+                confirmLabel: 'Delete',
+                destructive: true,
+              }).then(async confirmed => {
+                if (confirmed) {
+                  await removeAccount(account.id);
+                  await CallController.connectActiveAccount();
+                }
+              });
             },
           },
         ],
