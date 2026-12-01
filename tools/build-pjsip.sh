@@ -8,7 +8,8 @@
 # Build PJSIP with OpenSSL and Opus from pinned, checksummed sources.
 #
 #   tools/build-pjsip.sh fetch           download and verify the sources
-#   tools/build-pjsip.sh ndk             download and verify the Android NDK
+#   tools/build-pjsip.sh ndk             download and verify the Android NDK (Linux x86_64;
+#                                        elsewhere set ANDROID_NDK_ROOT to the SDK's NDK)
 #   tools/build-pjsip.sh host            OpenSSL, Opus and PJSIP for this machine
 #   tools/build-pjsip.sh android <abi>   the same for Android: arm64-v8a or x86_64
 #
@@ -132,7 +133,11 @@ android() {
   esac
   [ -x "$NDK/ndk-build" ] || { echo "no NDK at $NDK: run tools/build-pjsip.sh ndk" >&2; exit 1; }
 
-  toolchain="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+  # The NDK names its macOS toolchain darwin-x86_64 on Apple silicon too.
+  case "$(uname -s)" in
+    Darwin) toolchain="$NDK/toolchains/llvm/prebuilt/darwin-x86_64" ;;
+    *) toolchain="$NDK/toolchains/llvm/prebuilt/linux-x86_64" ;;
+  esac
   out="$WORK/android-$abi"
   build="$out/build"
   mkdir -p "$build"

@@ -54,9 +54,10 @@ Not reopened without asking the maintainer.
 - The engine core is C++ on pjsua2, with thin bindings: JNI for Android,
   later Obj-C++ for iOS, and a Node binding so the live suites test the
   shipping engine. (Replaces the earlier plan of a Kotlin module.)
-- PJSIP, OpenSSL and Opus are cross-compiled on the build cluster, with the
-  Android NDK installed there; Gradle's Android build stays on the
-  workstation.
+- PJSIP, OpenSSL and Opus for Android are built on the workstation with the
+  app's own NDK: the build cluster is aarch64 and Google ships the Linux NDK
+  for x86_64 only. The host builds (Linux, for the engine core and its tests)
+  run on the cluster.
 - BUNDLE: measured in step 1 of the engine work (what PJSIP does, what
   Asterisk and AthenaSIP accept), then decided.
 - Dark only. The accent marks position, never approval; green, amber and red

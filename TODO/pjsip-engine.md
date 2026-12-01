@@ -96,6 +96,6 @@ Recorded in `ACTIVE.md` under "Decisions":
 
 - The engine core is C++ on pjsua2 with thin bindings (JNI, later Obj-C++,
   and Node for the live suites).
-- PJSIP, OpenSSL and Opus are cross-compiled on the build cluster, which
-  gets the Android NDK; Gradle stays on the workstation.
+- The Android builds run on the workstation with the app's NDK (the cluster
+  is aarch64; the Linux NDK is x86_64 only); host builds run on the cluster.
 - BUNDLE is measured in step 1, then decided.
