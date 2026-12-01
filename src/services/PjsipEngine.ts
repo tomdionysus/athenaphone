@@ -32,6 +32,7 @@ interface NativePjsipEngine {
   setMuted(id: number, muted: boolean): Promise<null>;
   sendDtmf(id: number, digits: string, method: PjsipDtmfMethod): Promise<null>;
   call(id: number): Promise<string | null>;
+  setLogLevel(level: number): Promise<null>;
   addListener(event: string): void;
   removeListeners(count: number): void;
 }
@@ -115,6 +116,11 @@ export const PjsipEngine = {
   ) =>
     engine()
       .sendDtmf(id, digits, method)
+      .then(() => undefined),
+  /** 4 logs every SIP message to logcat (AthenaPhoneSip); 1 only errors. */
+  setLogLevel: (level: number) =>
+    engine()
+      .setLogLevel(level)
       .then(() => undefined),
   /** A call's state now, or undefined once the engine has let it go. */
   async call(id: number): Promise<PjsipCall | undefined> {

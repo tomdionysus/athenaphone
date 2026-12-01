@@ -11,6 +11,7 @@
 // PJSIP's worker threads, attached to the JVM, as JSON strings: the Kotlin
 // side hands them to JavaScript unchanged, which keeps this surface small.
 
+#include <android/log.h>
 #include <jni.h>
 #include <pj/os.h>
 #include <pthread.h>
@@ -185,6 +186,20 @@ Transport transport_of(const std::string& name) {
   return Transport::udp;
 }
 
+// PJSIP's log, to logcat as AthenaPhoneSip, a line at a time: logcat cuts an
+// entry short at about 4 kB, and a SIP message is often longer.
+void to_logcat(int level, std::string_view text) {
+  int priority = level <= 1 ? ANDROID_LOG_ERROR : level == 2 ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
+  while (!text.empty()) {
+    std::size_t end = text.find('\n');
+    std::string line(text.substr(0, end));
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    __android_log_write(priority, "AthenaPhoneSip", line.c_str());
+    if (end == std::string_view::npos) break;
+    text.remove_prefix(end + 1);
+  }
+}
+
 }  // namespace
 }  // namespace athenaphone::engine::android
 
@@ -196,7 +211,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_native
   if (bridge) return;
   try {
     bridge = std::make_unique<Bridge>(env, self);
-    bridge->engine = std::make_unique<Engine>(*bridge, EngineOptions{.log_level = log_level});
+    bridge->engine = std::make_unique<Engine>(*bridge, EngineOptions{.log_level = log_level, .log_sink = to_logcat});
   } catch (const std::exception& error) {
     bridge.reset();
     env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), error.what());
@@ -207,6 +222,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_native
   ensure_registered();
   std::lock_guard lock(bridge_mutex);
   bridge.reset();
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeSetLogLevel(JNIEnv* env, jobject, jint level) {
+  with_engine(env, [&](Engine& engine) { engine.set_log_level(level); });
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeStart(JNIEnv* env, jobject, jstring username, jstring domain,

@@ -15,11 +15,13 @@
 
 #pragma once
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "engine/account.h"
 
@@ -72,9 +74,14 @@ class Listener {
 // otherwise.
 enum class DtmfMethod { automatic, rfc4733, info };
 
+// Where PJSIP's log lines go, with their level (1 errors, 4 SIP messages, 6
+// everything). Called on whichever thread logged, PJSIP's lock held.
+using LogSink = std::function<void(int level, std::string_view line)>;
+
 struct EngineOptions {
   int log_level = 1;        // PJSIP's console log level, 0 to 6
   bool null_audio = false;  // no sound device: tests and servers
+  LogSink log_sink;         // standard output when empty
 };
 
 class Engine {
@@ -114,6 +121,9 @@ class Engine {
 
   std::optional<CallStatus> call(int id) const;
   MediaStats media_stats(int id) const;
+
+  // Change how much PJSIP logs, from now on: 4 carries every SIP message.
+  void set_log_level(int level);
 
  private:
   class Account;

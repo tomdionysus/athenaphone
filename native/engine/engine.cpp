@@ -15,6 +15,18 @@
 namespace athenaphone::engine {
 namespace {
 
+LogSink& log_sink() {
+  static LogSink sink;
+  return sink;
+}
+
+// pjlib's log function, handing each line to the sink without its newline.
+void forward_log(int level, const char* data, int length) {
+  std::string_view line(data, static_cast<std::size_t>(length));
+  while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.remove_suffix(1);
+  if (log_sink()) log_sink()(level, line);
+}
+
 pjsip_transport_type_e transport_type(Transport transport) {
   switch (transport) {
     case Transport::tcp:
@@ -401,6 +413,12 @@ Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener),
     // a just-ended call's slot to a new one while anything still holds the old.
     config.uaConfig.maxCalls = 16;
     _endpoint->libInit(config);
+    if (options.log_sink) {
+      // After libInit, which installs pjsua's own writer. One endpoint per
+      // process, so one sink.
+      log_sink() = std::move(options.log_sink);
+      pj_log_set_log_func(&forward_log);
+    }
     _endpoint->libStart();
     if (options.null_audio) _endpoint->audDevManager().setNullDev();
     set_codec_order(*_endpoint);
@@ -409,9 +427,13 @@ Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener),
   }
 }
 
+void Engine::set_log_level(int level) { pj_log_set_level(level); }
+
 Engine::~Engine() {
   stop();
   _endpoint->libDestroy();
+  // The sink may hold what its owner frees next.
+  log_sink() = nullptr;
 }
 
 void Engine::start(const AccountSettings& settings, const std::string& password, const std::string& ca_pem) {

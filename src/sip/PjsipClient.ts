@@ -59,6 +59,7 @@ export interface PjsipBinding {
   setHold(id: number, held: boolean): Promise<void>;
   setMuted(id: number, muted: boolean): Promise<void>;
   sendDtmf(id: number, digits: string, method: PjsipDtmfMethod): Promise<void>;
+  setLogLevel(level: number): Promise<void>;
   on(
     event: 'registration',
     listener: (r: PjsipRegistration) => void,
@@ -82,6 +83,7 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
    */
   private readonly early = new Map<number, PjsipCall[]>();
   private listening = false;
+  private tracing = false;
 
   constructor(
     private readonly binding: PjsipBinding,
@@ -256,6 +258,18 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
 
   attendedTransfer(): void {
     this.emit('error', { message: `Transfer ${NOT_YET}` });
+  }
+
+  /**
+   * The engine's SIP trace, the counterpart of `sipTrace` for JsSIP: every
+   * message in the platform log while on, errors only while off. It carries
+   * digest credentials, so it is on only when asked for.
+   */
+  setTrace(enabled: boolean): void {
+    if (enabled !== this.tracing) {
+      this.tracing = enabled;
+      this.run(this.binding.setLogLevel(enabled ? 4 : 1));
+    }
   }
 
   getCall(callId: string): Call | undefined {

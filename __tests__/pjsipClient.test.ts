@@ -34,6 +34,7 @@ function fakeBinding() {
     setHold: done(),
     setMuted: done(),
     sendDtmf: done(),
+    setLogLevel: done(),
     on: jest.fn((event: string, listener: Listener) => {
       (listeners[event] ??= []).push(listener);
       return () => {};
@@ -477,6 +478,20 @@ describe('PjsipClient stop', () => {
     const { binding } = fakeBinding();
     await new PjsipClient(binding).stop();
     expect(binding.stop).not.toHaveBeenCalled();
+  });
+});
+
+describe('PjsipClient trace', () => {
+  it('logs every SIP message only while on, telling the engine only of changes', async () => {
+    const { binding, client } = await started();
+    client.setTrace(false);
+    expect(binding.setLogLevel).not.toHaveBeenCalled();
+    client.setTrace(true);
+    client.setTrace(true);
+    expect(binding.setLogLevel).toHaveBeenCalledTimes(1);
+    expect(binding.setLogLevel).toHaveBeenLastCalledWith(4);
+    client.setTrace(false);
+    expect(binding.setLogLevel).toHaveBeenLastCalledWith(1);
   });
 });
 

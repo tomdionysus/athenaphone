@@ -81,8 +81,26 @@ transfer.
 The account form has the media encryption choice (Preferred, Required,
 Off; stored accounts read as Preferred), which the PJSIP engine applies.
 
-Next: install with the setting on, on a phone, and check REGISTER 200 and
-a call each way, encrypted and not.
+On a phone (A85, release build, setting on): the engine loads, trusts the
+system roots plus ISRG Root X2 (read from Android's store into PEM by the
+module, for a TLS account without its own CA), and registers over TLS to
+an AthenaSIP node with a Let's Encrypt ECDSA chain: REGISTER, 401,
+REGISTER, 200 in its trace. PJSIP's log goes to logcat as
+`AthenaPhoneSip`, every SIP message while "Verbose SIP logging" is on.
+
+An outbound call there failed, and correctly: the node's 200 to REGISTER
+carries `Service-Route: <sips:10.44.1.20:5061;lr;transport=tls>`, PJSIP
+routes the INVITE by it (RFC 3608), and a certificate cannot be verified
+against a bare IP address (RFC 5922), so the TLS connection is refused
+and the call ends 503. JsSIP ignores Service-Route and so never saw it.
+The fix is AthenaSIP's (a Service-Route naming its host); waiting on the
+maintainer. The phone is back on JsSIP.
+
+Next: a call each way, encrypted and not, once the Service-Route is fixed
+or against another server.
+
+- The call screen's error detail ("503 SSL certificate verification
+  error ...") is left-aligned under its centred heading: centre it.
 Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
 where OpenSSL cannot read the platform store as a file.
 The develop build is on a test phone and registers over TLS.

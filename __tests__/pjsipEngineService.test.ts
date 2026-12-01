@@ -35,6 +35,7 @@ function native() {
     setMuted: done(),
     sendDtmf: done(),
     call: jest.fn().mockResolvedValue(null),
+    setLogLevel: done(),
     addListener: jest.fn(),
     removeListeners: jest.fn(),
   };
@@ -97,6 +98,8 @@ describe('PjsipEngine on Android', () => {
     await expect(engine.hangupAll()).resolves.toBeUndefined();
     await expect(engine.setHold(7, true)).resolves.toBeUndefined();
     await expect(engine.setMuted(7, false)).resolves.toBeUndefined();
+    await expect(engine.setLogLevel(4)).resolves.toBeUndefined();
+    expect(module.setLogLevel).toHaveBeenCalledWith(4);
     expect(module.stop).toHaveBeenCalled();
     expect(module.unregister).toHaveBeenCalled();
     expect(module.answer).toHaveBeenCalledWith(7);

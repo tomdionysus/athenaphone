@@ -155,5 +155,43 @@ TEST_F(RegistrationTest, UnregistersOnRequest) {
   EXPECT_EQ(unregistered->status_code, 200);
 }
 
+// PJSIP's log reaches the sink the engine was given, SIP messages at level 4
+// and only once asked for: they carry the digest credentials.
+TEST(RegistrationLog, CarriesSipMessagesToTheSinkOnlyAtLevelFour) {
+  if (!fixture::reachable()) GTEST_SKIP() << "the Asterisk fixture is not reachable at " << fixture::server();
+  std::mutex mutex;
+  std::vector<std::string> lines;
+  auto logged = [&](std::string_view text) {
+    std::lock_guard lock(mutex);
+    for (const std::string& line : lines)
+      if (line.find(text) != std::string::npos) return true;
+    return false;
+  };
+  Recorder recorder;
+  {
+    EngineOptions options;
+    options.log_level = 1;
+    options.null_audio = true;
+    options.log_sink = [&](int, std::string_view line) {
+      std::lock_guard lock(mutex);
+      lines.emplace_back(line);
+    };
+    Engine engine(recorder, options);
+
+    engine.start(fixture::account(Transport::tcp), "athenaphone");
+    ASSERT_TRUE(recorder.wait_for(State::registered));
+    EXPECT_FALSE(logged("REGISTER sip:")) << "a SIP message logged at level 1";
+    engine.stop();
+
+    engine.set_log_level(4);
+    recorder.clear();
+    engine.start(fixture::account(Transport::tcp), "athenaphone");
+    ASSERT_TRUE(recorder.wait_for(State::registered));
+    EXPECT_TRUE(logged("REGISTER sip:"));
+    EXPECT_TRUE(logged("SIP/2.0 200 OK"));
+    for (const std::string& line : lines) EXPECT_TRUE(line.empty() || line.back() != '\n');
+  }
+}
+
 }  // namespace
 }  // namespace athenaphone::engine

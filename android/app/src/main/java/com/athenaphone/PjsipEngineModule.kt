@@ -7,7 +7,9 @@
 
 package com.athenaphone
 
+import android.util.Base64
 import com.athenaphone.engine.PjsipEngine
+import java.security.KeyStore
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.Promise
@@ -53,8 +55,29 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
     }
   }
 
+  /**
+   * What the app trusts (res/xml/network_security_config.xml): the system's
+   * roots and ISRG Root X2, as PEM for OpenSSL, which cannot read Android's
+   * store itself. Built once, on the first TLS account without its own CA.
+   */
+  private val platformTrust: String by lazy {
+    val pem = StringBuilder()
+    val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+    for (alias in store.aliases()) {
+      if (!alias.startsWith("system:")) continue
+      val certificate = store.getCertificate(alias) ?: continue
+      pem.append("-----BEGIN CERTIFICATE-----\n")
+        .append(Base64.encodeToString(certificate.encoded, Base64.DEFAULT))
+        .append("-----END CERTIFICATE-----\n")
+    }
+    context.resources.openRawResource(R.raw.isrg_root_x2).bufferedReader().use { pem.append(it.readText()) }
+    pem.toString()
+  }
+
   @ReactMethod
   fun start(settings: ReadableMap, password: String, caPem: String?, promise: Promise) = run(promise) {
+    val transport = settings.getString("transport") ?: "udp"
+    val trust = caPem ?: if (transport == "tls" || transport == "wss") platformTrust else null
     val iceServers = settings.getArray("iceServers")?.toArrayList()?.mapNotNull { server ->
       (server as? Map<*, *>)?.let { "${it["urls"] ?: ""}\n${it["username"] ?: ""}\n${it["credential"] ?: ""}" }
     } ?: emptyList()
@@ -63,7 +86,7 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
       settings.getString("domain") ?: "",
       settings.getString("authorizationUser"),
       settings.getString("displayName"),
-      settings.getString("transport") ?: "udp",
+      transport,
       settings.getString("server"),
       if (settings.hasKey("port") && !settings.isNull("port")) settings.getInt("port") else 0,
       settings.getString("outboundProxy"),
@@ -72,7 +95,7 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
       settings.getString("mediaEncryption") ?: "preferred",
       iceServers.toTypedArray(),
       password,
-      caPem,
+      trust,
     )
     null
   }
@@ -99,6 +122,9 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
   fun sendDtmf(id: Int, digits: String, method: String, promise: Promise) = run(promise) { engine.nativeSendDtmf(id, digits, method); null }
 
   @ReactMethod fun call(id: Int, promise: Promise) = run(promise) { engine.nativeCall(id) }
+
+  /** 4 logs every SIP message to logcat (AthenaPhoneSip); 1 only errors. */
+  @ReactMethod fun setLogLevel(level: Int, promise: Promise) = run(promise) { engine.nativeSetLogLevel(level); null }
 
   // The event emitter contract for NativeEventEmitter.
   @ReactMethod fun addListener(@Suppress("UNUSED_PARAMETER") event: String) = Unit

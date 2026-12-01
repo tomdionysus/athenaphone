@@ -54,11 +54,20 @@ class CallControllerImpl {
     }
     this.initialized = true;
 
-    selectEngine(
+    const pjsip =
       useSettingsStore.getState().pjsipEngine && PjsipEngine.available()
         ? new PjsipClient(PjsipEngine)
-        : sipClient,
-    );
+        : undefined;
+    selectEngine(pjsip ?? sipClient);
+    if (pjsip) {
+      // The engine's trace follows the same setting as JsSIP's.
+      pjsip.setTrace(useSettingsStore.getState().verboseSipLogging);
+      this.unsubscribers.push(
+        useSettingsStore.subscribe(state =>
+          pjsip.setTrace(state.verboseSipLogging),
+        ),
+      );
+    }
 
     if (useSettingsStore.getState().useSystemCallUi) {
       // The telecom permissions must be granted before CallKeep is set up.
