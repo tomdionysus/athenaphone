@@ -1,0 +1,170 @@
+#!/bin/sh
+#
+# AthenaPhone - Open Source SIP Softphone
+#
+# Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+# Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+#
+# Build PJSIP with OpenSSL and Opus from pinned, checksummed sources.
+#
+#   tools/build-pjsip.sh fetch           download and verify the sources
+#   tools/build-pjsip.sh ndk             download and verify the Android NDK
+#   tools/build-pjsip.sh host            OpenSSL, Opus and PJSIP for this machine
+#   tools/build-pjsip.sh android <abi>   the same for Android: arm64-v8a or x86_64
+#
+# Everything goes under build/pjsip/ (WORK overrides). JOBS sets the
+# parallelism (default 2). Nothing here is RSA: TLS is OpenSSL's, and the
+# certificates and keys in use are the servers' and the accounts' own.
+set -eu
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="${WORK:-$ROOT/build/pjsip}"
+JOBS="${JOBS:-2}"
+SRC="$WORK/src"
+
+PJSIP_VERSION=2.17
+PJSIP_URL="https://github.com/pjsip/pjproject/archive/refs/tags/$PJSIP_VERSION.tar.gz"
+PJSIP_SHA256=065fe06c06788d97c35f563796d59f00ce52fe9558a52d7b490a042a966facce
+
+OPENSSL_VERSION=3.5.9
+OPENSSL_URL="https://www.openssl.org/source/openssl-$OPENSSL_VERSION.tar.gz"
+OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
+
+OPUS_VERSION=1.6.1
+OPUS_URL="https://downloads.xiph.org/releases/opus/opus-$OPUS_VERSION.tar.gz"
+OPUS_SHA256=6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+
+# The NDK the app builds with (android/build.gradle, ndkVersion 27.1.12297006).
+NDK_RELEASE=r27b
+NDK_URL="https://dl.google.com/android/repository/android-ndk-$NDK_RELEASE-linux.zip"
+NDK_SHA1=6fc476b2e57d7c01ac0c95817746b927035b9749
+NDK="${ANDROID_NDK_ROOT:-$WORK/android-ndk-$NDK_RELEASE}"
+ANDROID_API=24
+
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+
+sha1() {
+  if command -v sha1sum >/dev/null 2>&1; then sha1sum "$1" | cut -d' ' -f1; else shasum -a 1 "$1" | cut -d' ' -f1; fi
+}
+
+# download <url> <file> <expected> <sha256|sha1>
+download() {
+  if [ ! -f "$2" ]; then
+    curl -fsSL -o "$2.part" "$1"
+    mv "$2.part" "$2"
+  fi
+  got="$($4 "$2")"
+  if [ "$got" != "$3" ]; then
+    echo "checksum mismatch for $2: expected $3, got $got" >&2
+    rm -f "$2"
+    exit 1
+  fi
+}
+
+fetch() {
+  mkdir -p "$SRC"
+  download "$PJSIP_URL" "$SRC/pjproject-$PJSIP_VERSION.tar.gz" "$PJSIP_SHA256" sha256
+  download "$OPENSSL_URL" "$SRC/openssl-$OPENSSL_VERSION.tar.gz" "$OPENSSL_SHA256" sha256
+  download "$OPUS_URL" "$SRC/opus-$OPUS_VERSION.tar.gz" "$OPUS_SHA256" sha256
+  echo "sources verified in $SRC"
+}
+
+ndk() {
+  if [ -x "$NDK/ndk-build" ]; then
+    echo "NDK already at $NDK"
+    return
+  fi
+  mkdir -p "$WORK"
+  download "$NDK_URL" "$WORK/android-ndk-$NDK_RELEASE-linux.zip" "$NDK_SHA1" sha1
+  (cd "$WORK" && unzip -q "android-ndk-$NDK_RELEASE-linux.zip")
+  echo "NDK at $NDK"
+}
+
+# unpack <name-version> <dir>: a fresh copy of a source tree
+unpack() {
+  rm -rf "$2"
+  mkdir -p "$2"
+  tar -xzf "$SRC/$1.tar.gz" -C "$2" --strip-components=1
+}
+
+# The PJSIP settings every target shares: TLS and DTLS-SRTP on OpenSSL, SDES
+# as well, and DTLS-SRTP offered first, as WebRTC servers require.
+config_site() {
+  cat > "$1/pjlib/include/pj/config_site.h" <<EOF
+$2
+#define PJ_HAS_SSL_SOCK 1
+#define PJMEDIA_HAS_SRTP 1
+#define PJMEDIA_SRTP_HAS_DTLS 1
+#define PJMEDIA_SRTP_HAS_SDES 1
+#define PJMEDIA_HAS_OPUS_CODEC 1
+#include <pj/config_site_sample.h>
+EOF
+}
+
+host() {
+  out="$WORK/host"
+  build="$out/build"
+  mkdir -p "$build"
+
+  unpack "openssl-$OPENSSL_VERSION" "$build/openssl"
+  (cd "$build/openssl" && ./config no-shared no-tests --prefix="$out" --libdir=lib && make -j"$JOBS" && make install_sw)
+
+  unpack "opus-$OPUS_VERSION" "$build/opus"
+  (cd "$build/opus" && ./configure --prefix="$out" --disable-shared --disable-doc --disable-extra-programs && make -j"$JOBS" && make install)
+
+  unpack "pjproject-$PJSIP_VERSION" "$build/pjproject"
+  config_site "$build/pjproject" ""
+  (cd "$build/pjproject" &&
+    ./configure --prefix="$out" --with-ssl="$out" --with-opus="$out" --disable-video --disable-sound \
+      --disable-libyuv --disable-libwebrtc --disable-sdl --disable-ffmpeg --disable-v4l2 --disable-openh264 &&
+    make dep && make -j"$JOBS" && make install)
+  echo "host build in $out"
+}
+
+android() {
+  abi="$1"
+  case "$abi" in
+    arm64-v8a) triple=aarch64-linux-android openssl_target=android-arm64 ;;
+    x86_64) triple=x86_64-linux-android openssl_target=android-x86_64 ;;
+    *) echo "unknown ABI: $abi (arm64-v8a or x86_64)" >&2; exit 2 ;;
+  esac
+  [ -x "$NDK/ndk-build" ] || { echo "no NDK at $NDK: run tools/build-pjsip.sh ndk" >&2; exit 1; }
+
+  toolchain="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+  out="$WORK/android-$abi"
+  build="$out/build"
+  mkdir -p "$build"
+
+  unpack "openssl-$OPENSSL_VERSION" "$build/openssl"
+  (cd "$build/openssl" &&
+    ANDROID_NDK_ROOT="$NDK" PATH="$toolchain/bin:$PATH" \
+      ./Configure "$openssl_target" -D__ANDROID_API__="$ANDROID_API" no-shared no-tests --prefix="$out" --libdir=lib &&
+    PATH="$toolchain/bin:$PATH" make -j"$JOBS" && make install_sw)
+
+  unpack "opus-$OPUS_VERSION" "$build/opus"
+  (cd "$build/opus" &&
+    CC="$toolchain/bin/$triple$ANDROID_API-clang" AR="$toolchain/bin/llvm-ar" RANLIB="$toolchain/bin/llvm-ranlib" \
+      ./configure --host="$triple" --prefix="$out" --disable-shared --disable-doc --disable-extra-programs &&
+    make -j"$JOBS" && make install)
+
+  unpack "pjproject-$PJSIP_VERSION" "$build/pjproject"
+  config_site "$build/pjproject" "#define PJ_CONFIG_ANDROID 1"
+  (cd "$build/pjproject" &&
+    ANDROID_NDK_ROOT="$NDK" TARGET_ABI="$abi" APP_PLATFORM="android-$ANDROID_API" \
+      ./configure-android --use-ndk-cflags --with-ssl="$out" --with-opus="$out" &&
+    make dep && make -j"$JOBS")
+  echo "android $abi build in $out"
+}
+
+case "${1:-}" in
+  fetch) fetch ;;
+  ndk) ndk ;;
+  host) fetch && host ;;
+  android) fetch && android "${2:-arm64-v8a}" ;;
+  *)
+    echo "usage: tools/build-pjsip.sh fetch|ndk|host|android <arm64-v8a|x86_64>" >&2
+    exit 2
+    ;;
+esac
