@@ -507,6 +507,11 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
   /**
    * Add video to a call that started as audio-only, by capturing a camera
    * track and re-INVITEing the far end.
+   *
+   * The call becomes a video call only once the answer accepts the video
+   * stream; an answer that rejects it (port 0, RFC 3264 6) stops the camera
+   * and is reported as an `error` event. A re-INVITE JsSIP will not send,
+   * because another offer is still pending, undoes the camera and throws.
    */
   async upgradeToVideo(callId: string): Promise<void> {
     const managed = this.require(callId);
@@ -524,16 +529,36 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     }
 
     const pc = managed.session.connection as unknown as {
-      addTrack: (track: unknown, stream: unknown) => void;
+      addTrack: (track: unknown, stream: unknown) => unknown;
+      removeTrack: (sender: unknown) => void;
+      remoteDescription?: { sdp?: string } | null;
     };
-    pc.addTrack(videoTrack, managed.localStream);
-    managed.localStream?.addTrack(videoTrack);
+    const localStream = managed.localStream;
+    const sender = pc.addTrack(videoTrack, localStream);
+    localStream?.addTrack(videoTrack);
 
-    managed.session.renegotiate({
-      rtcOfferConstraints: { offerToReceiveVideo: true },
-    } as never);
+    const dropCamera = () => {
+      videoTrack.stop();
+      localStream?.removeTrack(videoTrack);
+    };
 
-    this.patch(managed, { hasVideo: true, videoEnabled: true });
+    const sent = managed.session.renegotiate(
+      { rtcOfferConstraints: { offerToReceiveVideo: true } } as never,
+      () => {
+        if (/^m=video [1-9]/m.test(pc.remoteDescription?.sdp ?? '')) {
+          this.patch(managed, { hasVideo: true, videoEnabled: true });
+        } else {
+          dropCamera();
+          this.emit('error', { message: 'The other party declined video' });
+        }
+      },
+    );
+
+    if (!sent) {
+      pc.removeTrack(sender);
+      dropCamera();
+      throw new Error('Video cannot be added right now; try again');
+    }
   }
 
   sendDtmf(callId: string, tones: string): void {

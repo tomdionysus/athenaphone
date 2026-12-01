@@ -144,6 +144,12 @@ function fakeStream(kinds: string[]) {
     getTracks: () => tracks,
     getVideoTracks: () => tracks.filter(track => track.kind === 'video'),
     addTrack: jest.fn((track: FakeTrack) => tracks.push(track)),
+    removeTrack: jest.fn((track: FakeTrack) => {
+      const index = tracks.indexOf(track);
+      if (index >= 0) {
+        tracks.splice(index, 1);
+      }
+    }),
     release: jest.fn(),
   };
 }
@@ -357,15 +363,27 @@ describe('SipClient camera', () => {
 });
 
 describe('SipClient.upgradeToVideo', () => {
-  it('adds a camera track and re-INVITEs offering video', async () => {
+  const AUDIO_ANSWER = 'v=0\r\nm=audio 49170 UDP/TLS/RTP/SAVPF 111\r\n';
+
+  /** An audio call with a peer connection, ready to have video added. */
+  async function audioCall() {
     const harness = await started();
     const { session, call } = await dial(harness);
-    const pc = { addTrack: jest.fn() };
+    const pc = {
+      addTrack: jest.fn(() => 'video-sender'),
+      removeTrack: jest.fn(),
+      remoteDescription: { sdp: AUDIO_ANSWER },
+    };
     session.connection = pc;
     const local = harness.client.getLocalStream(
       call.id,
     ) as unknown as FakeStream;
     getUserMedia.mockImplementationOnce(async () => fakeStream(['video']));
+    return { harness, session, call, pc, local };
+  }
+
+  it('adds a camera track and re-INVITEs offering video', async () => {
+    const { harness, session, call, pc, local } = await audioCall();
 
     await harness.client.upgradeToVideo(call.id);
 
@@ -373,14 +391,73 @@ describe('SipClient.upgradeToVideo', () => {
       audio: false,
       video: { facingMode: 'user' },
     });
-    const [camera] = pc.addTrack.mock.calls[0];
+    const [camera] = pc.addTrack.mock.calls[0] as unknown as [FakeTrack];
     expect(camera.kind).toBe('video');
     expect(pc.addTrack).toHaveBeenCalledWith(camera, local);
     expect(local.addTrack).toHaveBeenCalledWith(camera);
-    expect(session.renegotiate).toHaveBeenCalledWith({
-      rtcOfferConstraints: { offerToReceiveVideo: true },
+    expect(session.renegotiate).toHaveBeenCalledWith(
+      { rtcOfferConstraints: { offerToReceiveVideo: true } },
+      expect.any(Function),
+    );
+  });
+
+  it('marks the call as video only once the answer accepts the video stream', async () => {
+    const { harness, session, call, pc } = await audioCall();
+
+    await harness.client.upgradeToVideo(call.id);
+    expect(harness.client.getCall(call.id)).toMatchObject({
+      hasVideo: false,
+      videoEnabled: false,
     });
-    expect(harness.client.getCall(call.id)?.videoEnabled).toBe(true);
+
+    pc.remoteDescription = {
+      sdp: `${AUDIO_ANSWER}m=video 49172 UDP/TLS/RTP/SAVPF 96\r\n`,
+    };
+    const [, done] = session.renegotiate.mock.calls[0] as unknown as [
+      unknown,
+      () => void,
+    ];
+    done();
+    expect(harness.client.getCall(call.id)).toMatchObject({
+      hasVideo: true,
+      videoEnabled: true,
+    });
+  });
+
+  it('stops the camera and reports it when the answer declines video', async () => {
+    const { harness, session, call, pc, local } = await audioCall();
+    const errors: unknown[] = [];
+    harness.client.on('error', error => errors.push(error));
+
+    await harness.client.upgradeToVideo(call.id);
+    const camera = local.getVideoTracks()[0];
+    pc.remoteDescription = {
+      sdp: `${AUDIO_ANSWER}m=video 0 UDP/TLS/RTP/SAVPF 96\r\n`,
+    };
+    const [, done] = session.renegotiate.mock.calls[0] as unknown as [
+      unknown,
+      () => void,
+    ];
+    done();
+
+    expect(harness.client.getCall(call.id)?.hasVideo).toBe(false);
+    expect(camera.stop).toHaveBeenCalled();
+    expect(local.getVideoTracks()).toEqual([]);
+    expect(errors).toEqual([{ message: 'The other party declined video' }]);
+  });
+
+  it('undoes the camera and fails when JsSIP refuses to send the re-INVITE', async () => {
+    const { harness, session, call, pc, local } = await audioCall();
+    session.renegotiate.mockReturnValueOnce(false);
+
+    await expect(harness.client.upgradeToVideo(call.id)).rejects.toThrow(
+      'Video cannot be added right now',
+    );
+    const [camera] = pc.addTrack.mock.calls[0] as unknown as [FakeTrack];
+    expect(pc.removeTrack).toHaveBeenCalledWith('video-sender');
+    expect(camera.stop).toHaveBeenCalled();
+    expect(local.getVideoTracks()).toEqual([]);
+    expect(harness.client.getCall(call.id)?.hasVideo).toBe(false);
   });
 
   it('does nothing for a call that already has video', async () => {
@@ -401,10 +478,6 @@ describe('SipClient.upgradeToVideo', () => {
     );
     expect(session.renegotiate).not.toHaveBeenCalled();
   });
-
-  it.todo(
-    'marks a call as video only once the answer accepts the video stream, and retries or reports a re-INVITE JsSIP refuses - currently hasVideo is set as soon as renegotiate() is called, even when it returns false and nothing was sent',
-  );
 });
 
 describe('SipClient transfer', () => {
