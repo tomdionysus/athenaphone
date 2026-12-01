@@ -559,9 +559,22 @@ describe('SipClient incoming calls', () => {
     });
   });
 
-  it.todo(
-    "stays 'answering' from the 200 until the ACK arrives, as CallState defines it - currently the 'accepted' event makes an inbound call 'active' as soon as the 200 is sent",
-  );
+  it("stays 'answering' from the 200 until the ACK arrives, as CallState defines it", async () => {
+    const harness = await started();
+    const { session, call } = ring(harness);
+    await harness.client.answerCall(call!.id);
+
+    jest.setSystemTime(NOW + 3_000);
+    session.emit('accepted', { originator: 'local' });
+    expect(harness.client.getCall(call!.id)).toMatchObject({
+      state: 'answering',
+      answeredAt: NOW + 3_000,
+    });
+
+    jest.setSystemTime(NOW + 3_200);
+    session.emit('confirmed', { originator: 'remote' });
+    expect(harness.client.getCall(call!.id)?.state).toBe('active');
+  });
 
   it('cannot answer a call it does not know', async () => {
     const harness = await started();

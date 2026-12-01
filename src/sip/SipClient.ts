@@ -763,8 +763,13 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
       }
     });
 
+    // An outbound call is up on the 200; an inbound one has only sent its
+    // 200 and is answering until the ACK confirms it.
     session.on('accepted', () => {
-      this.patch(managed, { state: 'active', answeredAt: Date.now() });
+      this.patch(managed, {
+        state: call.direction === 'inbound' ? 'answering' : 'active',
+        answeredAt: Date.now(),
+      });
     });
 
     session.on('confirmed', () => {
