@@ -14,7 +14,7 @@
  */
 
 import React from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import ReactTestRenderer, {
   act,
   type ReactTestInstance,
@@ -683,6 +683,27 @@ describe('a call that has ended', () => {
 
     act(() => jest.advanceTimersByTime(15_000));
     expect(hasText(root, 'Busy')).toBe(true);
+  });
+
+  it('centres the outcome and its detail, however long the detail', () => {
+    conclude({
+      ...busy,
+      endReason: 'network-error',
+      endStatus: {
+        code: 503,
+        phrase: 'SSL certificate verification error (PJSIP_TLS_ECERTVERIF)',
+      },
+    });
+    const { root } = render();
+    for (const text of [
+      'Could not connect',
+      '503 SSL certificate verification error (PJSIP_TLS_ECERTVERIF)',
+    ]) {
+      const [node] = root.findAll(
+        n => n.type === Text && n.props.children === text,
+      );
+      expect(StyleSheet.flatten(node.props.style).textAlign).toBe('center');
+    }
   });
 
   it('goes away when closed', async () => {

@@ -514,6 +514,9 @@ const styles = StyleSheet.create({
     color: colors.textDim,
     marginTop: space.xs,
     fontVariant: ['tabular-nums'],
+    // A line long enough to wrap would otherwise sit left under the
+    // centred heading.
+    textAlign: 'center',
   },
   otherCalls: { ...typography.caption, color: colors.textFaint },
   outcome: {
@@ -521,6 +524,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.text,
     marginTop: space.md,
+    textAlign: 'center',
   },
   outcomeFailed: { color: colors.danger },
   pip: {

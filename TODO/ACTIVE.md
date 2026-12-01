@@ -97,11 +97,7 @@ The fix is AthenaSIP's (a Service-Route naming its host); waiting on the
 maintainer. The phone is back on JsSIP.
 
 Next: a call each way, encrypted and not, once the Service-Route is fixed
-or against another server.
-
-- The call screen's error detail ("503 SSL certificate verification
-  error ...") is left-aligned under its centred heading: centre it.
-Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
+or against another server.Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
 where OpenSSL cannot read the platform store as a file.
 The develop build is on a test phone and registers over TLS.
 
