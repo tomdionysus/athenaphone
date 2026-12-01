@@ -32,16 +32,33 @@ if(ENGINE_WARNINGS_AS_ERRORS)
   target_compile_options(engine_warnings INTERFACE -Werror)
 endif()
 
+option(ENGINE_BUILD_TESTING "Build engine_tests (GoogleTest)" OFF)
+
+# PJSIP, built static: its private dependencies (OpenSSL, Opus) must be linked
+# too. The static flags carry them, the imported target does not, and OpenSSL
+# and Opus live in their own prefix beside PJSIP's (tools/build-pjsip.sh).
+add_library(engine_pjsip INTERFACE)
+target_include_directories(engine_pjsip INTERFACE ${PJSIP_INCLUDE_DIRS})
+target_compile_options(engine_pjsip INTERFACE ${PJSIP_CFLAGS_OTHER})
+target_link_directories(engine_pjsip INTERFACE ${PJSIP_STATIC_LIBRARY_DIRS} "${PJSIP_PREFIX}/deps/lib")
+target_link_libraries(engine_pjsip INTERFACE ${PJSIP_STATIC_LIBRARIES} Threads::Threads)
+if(APPLE)
+  target_link_libraries(engine_pjsip INTERFACE "-framework AppKit" "-framework Foundation" "-framework Security" "-framework CoreAudio"
+                                               "-framework AudioToolbox")
+endif()
+
+# The engine core.
+add_library(engine engine/account.cpp)
+target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(engine PUBLIC engine_pjsip PRIVATE engine_warnings)
+
 # engine-probe: registers and places one call, for settling what PJSIP does
 # against a server before the engine depends on it.
 add_executable(engine-probe tools/engine_probe.cpp)
-# PJSIP is built static, so its private dependencies (OpenSSL, Opus) must be
-# linked too: the static flags carry them, the imported target does not.
-target_include_directories(engine-probe PRIVATE ${PJSIP_INCLUDE_DIRS})
-target_compile_options(engine-probe PRIVATE ${PJSIP_CFLAGS_OTHER})
-# OpenSSL and Opus live in their own prefix beside PJSIP's (tools/build-pjsip.sh).
-target_link_directories(engine-probe PRIVATE ${PJSIP_STATIC_LIBRARY_DIRS} "${PJSIP_PREFIX}/deps/lib")
-target_link_libraries(engine-probe PRIVATE ${PJSIP_STATIC_LIBRARIES} Threads::Threads engine_warnings)
-if(APPLE)
-  target_link_libraries(engine-probe PRIVATE "-framework AppKit" "-framework Foundation" "-framework Security" "-framework CoreAudio" "-framework AudioToolbox")
+target_link_libraries(engine-probe PRIVATE engine_pjsip engine_warnings)
+
+if(ENGINE_BUILD_TESTING)
+  find_package(GTest CONFIG REQUIRED)
+  add_executable(engine_tests engine/test/account_test.cpp)
+  target_link_libraries(engine_tests PRIVATE engine GTest::gtest_main engine_warnings)
 endif()
