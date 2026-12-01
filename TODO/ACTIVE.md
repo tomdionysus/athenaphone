@@ -93,8 +93,11 @@ carries `Service-Route: <sips:10.44.1.20:5061;lr;transport=tls>`, PJSIP
 routes the INVITE by it (RFC 3608), and a certificate cannot be verified
 against a bare IP address (RFC 5922), so the TLS connection is refused
 and the call ends 503. JsSIP ignores Service-Route and so never saw it.
-The fix is AthenaSIP's (a Service-Route naming its host); waiting on the
-maintainer. The phone is back on JsSIP.
+The fix is AthenaSIP's, confirmed by its session and in test there: on a
+TLS or WSS flow its Service-Route and Record-Route will name the host the
+client asked for in SNI (or its public name). Deploying it to the node
+waits on the maintainer's word and AthenaSIP's next package; its session
+says when it is live. The phone is back on JsSIP.
 
 Next: a call each way, encrypted and not, once the Service-Route is fixed
 or against another server.Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
