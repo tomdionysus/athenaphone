@@ -86,9 +86,11 @@ threads attach to the JVM. The engine is arm64-v8a only; the module rejects with
 `pjsipMapping.ts`, end reasons grouped as the JsSIP engine's), and
 Settings, Diagnostics, "PJSIP engine" selects it at the next start. ICE servers come from the account's configuration URL as
 for JsSIP, but once, when the account starts. Gaps against `SipClient`: TURN
-(the engine uses STUN only), no SIP trace, no
-registration halt on refused credentials (PJSIP retries), video and
-transfer.
+(the engine uses STUN only), no SIP trace, video and
+transfer. A registration refused (401, 407, 403) halts as on JsSIP: the
+engine reports a 403's Retry-After, and PjsipClient drops the engine's
+account, which PJSIP would otherwise keep retrying, until the account is
+edited or the Retry-After runs out; a call up is never cut off.
 
 The account form has the media encryption choice (Preferred, Required,
 Off; stored accounts read as Preferred), which the PJSIP engine applies.
