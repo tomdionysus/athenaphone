@@ -191,6 +191,20 @@ TEST_F(CallsTest, HoldsAndResumes) {
   EXPECT_TRUE(eventually([&] { return engine->media_stats(id).packets_received > received + 10; })) << "no media after resuming";
 }
 
+// A hold pressed the moment the call is answered, while DTLS is still
+// agreeing keys, must not stop the keys being agreed: media flows once
+// resumed.
+TEST_F(CallsTest, AHoldRightAfterAnsweringStillLeavesMediaOnResuming) {
+  int id = engine->place_call("100");
+  ASSERT_TRUE(recorder->wait_state(id, CallState::active));
+  engine->set_hold(id, true);
+  ASSERT_TRUE(recorder->wait_for(id, [](const CallStatus& call) { return call.local_hold; }));
+  engine->set_hold(id, false);
+  ASSERT_TRUE(recorder->wait_for(id, [](const CallStatus& call) { return !call.local_hold && call.state == CallState::active; }));
+  EXPECT_TRUE(eventually([&] { return engine->media_stats(id).packets_received > 20; })) << "no media after resuming";
+  EXPECT_TRUE(engine->call(id)->encrypted);
+}
+
 // Whether the far end hears silence needs real audio and is checked on a
 // phone; RTP keeps flowing while muted, carrying silence, as WebRTC's does.
 TEST_F(CallsTest, MutesAndUnmutes) {

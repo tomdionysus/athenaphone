@@ -119,6 +119,8 @@ class Engine {
   // A preferred-encryption call refused with 488: place it again in plain
   // RTP under the same id. True when the retry is under way.
   bool retry_in_plain(int id, const std::string& target);
+  // A call's SRTP keys are in place: apply any hold it was waiting with.
+  void keys_ready(int id);
 
   Listener& _listener;
   mutable std::mutex _mutex;

@@ -62,12 +62,40 @@ bool media_encrypted(int pjsua_id) {
   return srtp && srtp->active;
 }
 
+// Whether the call's media is SRTP still waiting for its keys (DTLS agreeing
+// them); plain RTP and established SRTP are not.
+bool keys_pending(int pjsua_id) {
+  pjmedia_transport_info info;
+  pjmedia_transport_info_init(&info);
+  if (pjsua_call_get_med_transport_info(pjsua_id, 0, &info) != PJ_SUCCESS) return false;
+  auto* srtp = static_cast<pjmedia_srtp_info*>(pjmedia_transport_info_get_spc_info(&info, PJMEDIA_TRANSPORT_TYPE_SRTP));
+  return srtp && !srtp->active && srtp->use != PJMEDIA_SRTP_DISABLED && srtp->peer_use != PJMEDIA_SRTP_DISABLED;
+}
+
 pj::CallOpParam audio_only(bool defaults = true) {
   pj::CallOpParam param(defaults);
   param.opt.videoCount = 0;
   param.opt.textCount = 0;
   return param;
 }
+
+// PJSIP tells no one when DTLS finishes agreeing keys; pjsua only logs it. A
+// call waiting for its keys chains its own handler in front of pjsua's on the
+// SRTP transport, and the handler hands the news to PJSIP's timer thread,
+// since calling back into pjsua from inside media processing could deadlock.
+struct KeyWatch {
+  pjmedia_srtp_cb pjsua_callback;
+  Engine* engine;
+  int id;
+};
+
+std::mutex key_watch_mutex;
+std::map<pjmedia_transport*, KeyWatch> key_watches;
+
+struct KeysReady {
+  Engine* engine;
+  int id;
+};
 
 }  // namespace
 
@@ -130,6 +158,7 @@ class Engine::SipCall : public pj::Call {
     }
 
     if (info.state == PJSIP_INV_STATE_DISCONNECTED) {
+      unwatch_keys();
       // A refused encrypted offer, under the preferred policy: the same call
       // goes again in plain RTP and the app never sees this attempt end.
       if (_may_retry_plain && info.lastStatusCode == PJSIP_SC_NOT_ACCEPTABLE_HERE && !snapshot().ended_locally && _engine.retry_in_plain(state.id, _target)) {
@@ -144,6 +173,19 @@ class Engine::SipCall : public pj::Call {
       return;
     }
     update(state);
+  }
+
+  void onStreamCreated(pj::OnStreamCreatedParam& prm) override {
+    if (prm.streamIdx != 0) return;
+    std::lock_guard lock(_mutex);
+    _transport = pjmedia_stream_get_transport(static_cast<pjmedia_stream*>(prm.stream));
+  }
+
+  void onStreamDestroyed(pj::OnStreamDestroyedParam& prm) override {
+    if (prm.streamIdx != 0) return;
+    unwatch_keys();
+    std::lock_guard lock(_mutex);
+    _transport = nullptr;
   }
 
   void onCallMediaState(pj::OnCallMediaStateParam&) override {
@@ -188,6 +230,38 @@ class Engine::SipCall : public pj::Call {
     _state.ended_locally = true;
   }
 
+  // Hold or resume now, or, while DTLS is still agreeing keys, once it has:
+  // a re-INVITE in the middle of the handshake restarts SRTP keying and the
+  // handshake never completes.
+  void request_hold(bool held) {
+    if (keys_pending(getId())) {
+      {
+        std::lock_guard lock(_mutex);
+        _wanted_hold = held;
+      }
+      watch_keys();
+      if (keys_pending(getId())) return;  // the keys will say when
+    }
+    apply_hold(held);
+  }
+
+  // The hold asked for while keys were pending, if any.
+  void apply_wanted_hold() {
+    std::optional<bool> held;
+    {
+      std::lock_guard lock(_mutex);
+      held.swap(_wanted_hold);
+    }
+    if (held) apply_hold(*held);
+  }
+
+  void unwatch_keys() {
+    if (!_watched) return;
+    std::lock_guard lock(key_watch_mutex);
+    key_watches.erase(_watched);
+    _watched = nullptr;
+  }
+
   // The status, with whether SRTP is in place read afresh: DTLS keys arrive
   // after the media state is reported.
   CallStatus status() {
@@ -202,6 +276,57 @@ class Engine::SipCall : public pj::Call {
   }
 
  private:
+  void apply_hold(bool held) {
+    if (held) {
+      setHold(pj::CallOpParam(true));
+    } else {
+      pj::CallOpParam param = audio_only();
+      param.opt.flag = PJSUA_CALL_UNHOLD;
+      reinvite(param);
+    }
+  }
+
+  // Chains on_keys in front of pjsua's handler on this call's SRTP transport,
+  // keeping pjsua's handler and its data.
+  void watch_keys() {
+    pjmedia_transport* transport;
+    {
+      std::lock_guard lock(_mutex);
+      transport = _transport;
+    }
+    if (!transport) return;
+    std::lock_guard lock(key_watch_mutex);
+    if (key_watches.count(transport)) return;
+    pjmedia_srtp_setting setting;
+    if (pjmedia_transport_srtp_get_setting(transport, &setting) != PJ_SUCCESS) return;
+    key_watches[transport] = KeyWatch{setting.cb, &_engine, _state.id};
+    setting.cb.on_srtp_nego_complete = &on_keys;
+    if (pjmedia_transport_srtp_modify_setting(transport, &setting) != PJ_SUCCESS) {
+      key_watches.erase(transport);
+      return;
+    }
+    _watched = transport;
+  }
+
+  static void on_keys(pjmedia_transport* transport, pj_status_t status) {
+    KeyWatch watch;
+    {
+      std::lock_guard lock(key_watch_mutex);
+      auto found = key_watches.find(transport);
+      if (found == key_watches.end()) return;
+      watch = found->second;
+    }
+    if (watch.pjsua_callback.on_srtp_nego_complete) watch.pjsua_callback.on_srtp_nego_complete(transport, status);
+    if (status != PJ_SUCCESS) return;  // pjsua reports the failure as a media error
+    auto* ready = new KeysReady{watch.engine, watch.id};
+    pjsua_schedule_timer2(&on_keys_timer, ready, 0);
+  }
+
+  static void on_keys_timer(void* data) {
+    std::unique_ptr<KeysReady> ready(static_cast<KeysReady*>(data));
+    ready->engine->keys_ready(ready->id);
+  }
+
   void update(const CallStatus& state) {
     {
       std::lock_guard lock(_mutex);
@@ -217,6 +342,9 @@ class Engine::SipCall : public pj::Call {
   const bool _may_retry_plain;
   mutable std::mutex _mutex;
   CallStatus _state;
+  std::optional<bool> _wanted_hold;
+  pjmedia_transport* _transport = nullptr;  // the audio stream's, from onStreamCreated
+  pjmedia_transport* _watched = nullptr;
 };
 
 Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener), _endpoint(std::make_unique<pj::Endpoint>()) {
@@ -435,15 +563,11 @@ void Engine::hangup_all() {
 }
 
 void Engine::set_hold(int id, bool held) {
-  auto call = find(id);
-  if (!call) return;
-  if (held) {
-    call->setHold(pj::CallOpParam(true));
-  } else {
-    pj::CallOpParam param = audio_only();
-    param.opt.flag = PJSUA_CALL_UNHOLD;
-    call->reinvite(param);
-  }
+  if (auto call = find(id)) call->request_hold(held);
+}
+
+void Engine::keys_ready(int id) {
+  if (auto call = find(id)) call->apply_wanted_hold();
 }
 
 void Engine::set_muted(int id, bool muted) {

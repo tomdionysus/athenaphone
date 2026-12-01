@@ -37,9 +37,6 @@ once to plain RTP on 488 under the same call id; required; off), each call
 reporting whether it is encrypted. `engine_tests`: 39 of 39 against the
 Asterisk fixture. Open defects in the engine, to fix before it ships:
 
-- A hold requested during the DTLS handshake (within about a second of
-  answering) stops the handshake for good: PJSIP's re-INVITEs restart SRTP
-  keying and no media ever flows. Defer hold and resume until media flows.
 - Once in four full runs, the TLS-without-CA test registered: probably an
   already-verified TLS connection from the previous account reused by the
   next (being traced). A change of trusted CA must take effect at once.
