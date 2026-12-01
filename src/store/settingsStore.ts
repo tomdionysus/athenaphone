@@ -38,6 +38,12 @@ export interface AppSettings {
   autoAnswer: boolean;
   /** Echo SIP traffic to the console. Noisy; off by default. */
   verboseSipLogging: boolean;
+  /**
+   * Run calls on the PJSIP engine instead of JsSIP, where the platform has
+   * it (Android, arm64). For trying the engine while it replaces JsSIP;
+   * read once, when the app starts.
+   */
+  pjsipEngine: boolean;
 }
 
 export const defaultSettings: AppSettings = {
@@ -51,6 +57,7 @@ export const defaultSettings: AppSettings = {
   remainInBackground: true,
   autoAnswer: false,
   verboseSipLogging: false,
+  pjsipEngine: false,
 };
 
 /**

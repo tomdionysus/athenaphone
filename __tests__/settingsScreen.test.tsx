@@ -307,6 +307,7 @@ describe('switches', () => {
     expect(toggle(root, 'System call screen').props.value).toBe(true);
     expect(toggle(root, 'Auto answer').props.value).toBe(false);
     expect(toggle(root, 'Verbose SIP logging').props.value).toBe(false);
+    expect(toggle(root, 'PJSIP engine').props.value).toBe(false);
     expect(hasText(root, 'AthenaPhone - open source SIP client')).toBe(true);
   });
 
@@ -320,6 +321,7 @@ describe('switches', () => {
     ['Vibrate', 'vibrateOnRing'],
     ['Dialpad feedback', 'dialpadTones'],
     ['Verbose SIP logging', 'verboseSipLogging'],
+    ['PJSIP engine', 'pjsipEngine'],
   ] as [string, keyof AppSettings][])('%s changes %s', (label, key) => {
     const { root } = render();
     const before = useSettingsStore.getState()[key];

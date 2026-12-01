@@ -209,6 +209,12 @@ export function SettingsScreen({ onEditAccount }: SettingsScreenProps) {
             value={settings.verboseSipLogging}
             onChange={update('verboseSipLogging')}
           />
+          <Toggle
+            label="PJSIP engine"
+            detail="Calls through the engine replacing JsSIP. In development: no video or transfer yet. Takes effect when the app next starts."
+            value={settings.pjsipEngine}
+            onChange={update('pjsipEngine')}
+          />
           <Pressable
             onPress={() => void CallController.connectActiveAccount()}
             style={styles.addButton}

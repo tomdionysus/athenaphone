@@ -68,10 +68,17 @@ The engine is arm64-v8a only; the module rejects with
 `E_PJSIP_UNAVAILABLE` elsewhere. x86_64 (the emulator) comes with
 `tools/build-pjsip.sh android x86_64`.
 
-Next in step 3, in order: an engine behind the `Engine` interface on top of
-`src/services/PjsipEngine.ts`, chosen by a development setting, so a phone
-can register and call through PJSIP beside JsSIP; then the account form's
-media encryption setting.
+`src/sip/PjsipClient.ts` is the app's `Engine` on it (translation in
+`pjsipMapping.ts`, end reasons grouped as the JsSIP engine's), and
+Settings, Diagnostics, "PJSIP engine" selects it at the next start. Not
+yet on a phone. Gaps against `SipClient`: no ICE servers from the
+account's configuration URL (only the account's own), no SIP trace, no
+registration halt on refused credentials (PJSIP retries), the CA is only
+the account's own (system roots, the open question below), video and
+transfer.
+
+Next: install with the setting on, on a phone, and check REGISTER 200 and
+a call each way; then the account form's media encryption setting.
 Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
 where OpenSSL cannot read the platform store as a file.
 The develop build is on a test phone and registers over TLS.

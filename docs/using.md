@@ -54,3 +54,10 @@ with:
 ```bash
 adb logcat -s ReactNativeJS
 ```
+
+## The PJSIP engine
+
+**Settings, Diagnostics, PJSIP engine** runs calls on the engine that is
+replacing JsSIP, from the next time the app starts. It is for trying that
+engine while it is built: it has no video or transfer yet, and its SIP
+messages are not in the trace above. It needs a 64-bit ARM phone; elsewhere the app stays on JsSIP.

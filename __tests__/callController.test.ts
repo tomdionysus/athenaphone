@@ -22,6 +22,7 @@ import { CallKeepService } from '../src/services/CallKeepService';
 import { CredentialStore } from '../src/services/CredentialStore';
 import { DtmfTone } from '../src/services/DtmfTone';
 import { PermissionsService } from '../src/services/PermissionsService';
+import { PjsipEngine } from '../src/services/PjsipEngine';
 import { RegistrationNotice } from '../src/services/RegistrationNotice';
 import { sipClient } from '../src/sip/SipClient';
 import { useAccountStore } from '../src/store/accountStore';
@@ -103,6 +104,15 @@ jest.mock('../src/services/RegistrationNotice', () => ({
   RegistrationNotice: { sync: jest.fn() },
 }));
 
+jest.mock('../src/services/PjsipEngine', () => ({
+  PjsipEngine: {
+    available: jest.fn(() => false),
+    start: jest.fn().mockResolvedValue(undefined),
+    stop: jest.fn().mockResolvedValue(undefined),
+    on: jest.fn(() => () => {}),
+  },
+}));
+
 // The mocks, typed for the assertions below.
 const sip = sipClient as unknown as Record<string, jest.Mock> & {
   emit: (event: string, payload: unknown) => void;
@@ -116,6 +126,7 @@ const permissions = PermissionsService as unknown as Record<string, jest.Mock>;
 const credentials = CredentialStore as unknown as Record<string, jest.Mock>;
 const dtmfTone = DtmfTone as unknown as Record<string, jest.Mock>;
 const notice = RegistrationNotice as unknown as Record<string, jest.Mock>;
+const pjsip = PjsipEngine as unknown as Record<string, jest.Mock>;
 
 /** Calls the fake SIP client knows about, by id. */
 const live = new Map<string, Call>();
@@ -244,6 +255,39 @@ describe('starting up', () => {
 
     expect(permissions.requestForTelecom).not.toHaveBeenCalled();
     expect(callKeep.setup).not.toHaveBeenCalled();
+  });
+
+  it('runs on JsSIP unless the PJSIP engine is asked for', async () => {
+    credentials.load.mockResolvedValue('secret');
+    await CallController.connectActiveAccount();
+    expect(sip.start).toHaveBeenCalledWith(account, 'secret');
+    expect(pjsip.start).not.toHaveBeenCalled();
+  });
+
+  it('runs on the PJSIP engine when asked for and the platform has it', async () => {
+    credentials.load.mockResolvedValue('secret');
+    pjsip.available.mockReturnValue(true);
+
+    await start({ pjsipEngine: true });
+    await CallController.connectActiveAccount();
+
+    expect(pjsip.start).toHaveBeenCalledWith(
+      expect.objectContaining({ username: '1003', domain: 'sip.example.com' }),
+      'secret',
+      null,
+    );
+    expect(sip.start).not.toHaveBeenCalled();
+  });
+
+  it('stays on JsSIP when the PJSIP engine is asked for but missing', async () => {
+    credentials.load.mockResolvedValue('secret');
+    pjsip.available.mockReturnValue(false);
+
+    await start({ pjsipEngine: true });
+    await CallController.connectActiveAccount();
+
+    expect(sip.start).toHaveBeenCalledWith(account, 'secret');
+    expect(pjsip.start).not.toHaveBeenCalled();
   });
 
   it('binds once however many times it is started', async () => {

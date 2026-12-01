@@ -6,11 +6,17 @@
 //
 
 /**
- * The one SIP engine the app runs, chosen here and nowhere else. It is the
- * JsSIP client until the PJSIP engine passes everything the JsSIP one does.
+ * The one SIP engine the app runs. It is the JsSIP client until the PJSIP
+ * engine passes everything the JsSIP one does; CallController may select the
+ * PJSIP one at start, before either has been used, when the settings ask.
  */
 
 import type { Engine } from './Engine';
 import { sipClient } from './SipClient';
 
-export const engine: Engine = sipClient;
+export let engine: Engine = sipClient;
+
+/** Run `next` from now on. Only before the engine has started anything. */
+export function selectEngine(next: Engine): void {
+  engine = next;
+}

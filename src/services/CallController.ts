@@ -7,7 +7,9 @@
 
 import { Platform } from 'react-native';
 
-import { engine } from '../sip/currentEngine';
+import { engine, selectEngine } from '../sip/currentEngine';
+import { PjsipClient } from '../sip/PjsipClient';
+import { sipClient } from '../sip/SipClient';
 import { useAccountStore } from '../store/accountStore';
 import { useCallStore } from '../store/callStore';
 import { useHistoryStore } from '../store/historyStore';
@@ -19,6 +21,7 @@ import { CallKeepService } from './CallKeepService';
 import { CredentialStore } from './CredentialStore';
 import { DtmfTone } from './DtmfTone';
 import { PermissionsService } from './PermissionsService';
+import { PjsipEngine } from './PjsipEngine';
 import { RegistrationNotice } from './RegistrationNotice';
 
 /**
@@ -50,6 +53,12 @@ class CallControllerImpl {
       return;
     }
     this.initialized = true;
+
+    selectEngine(
+      useSettingsStore.getState().pjsipEngine && PjsipEngine.available()
+        ? new PjsipClient(PjsipEngine)
+        : sipClient,
+    );
 
     if (useSettingsStore.getState().useSystemCallUi) {
       // The telecom permissions must be granted before CallKeep is set up.
