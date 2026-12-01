@@ -80,6 +80,7 @@ jest.mock('../src/sip/SipTrace', () => ({
 interface FakeSession {
   ended: boolean;
   terminate: jest.Mock;
+  emit(event: string, data?: unknown): boolean;
 }
 
 interface FakeUa {
@@ -435,9 +436,30 @@ describe('SipClient after a refused REGISTER', () => {
     expect(client.calls).toHaveLength(1);
   });
 
-  it.todo(
-    'closes the UA once the call that delayed a halt has ended - currently the UA stays up after the call, so JsSIP re-sends the refused REGISTER on its next reconnect',
-  );
+  it('closes the UA once the call that delayed a halt has ended', async () => {
+    const { client, ua } = await started();
+    const session = ring(ua);
+    failRegistration(ua, 401);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(ua.stopped).toBe(false);
+
+    session.emit('ended', { originator: 'remote', cause: 'Terminated' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(ua.stopped).toBe(true);
+    expect(client.isConnected()).toBe(false);
+    expect(client.registrationStatus).toMatchObject({
+      state: 'failed',
+      statusCode: 401,
+    });
+  });
+
+  it('leaves the UA up after a call when no halt was waiting on it', async () => {
+    const { ua } = await started();
+    const session = ring(ua);
+    session.emit('ended', { originator: 'remote', cause: 'Terminated' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(ua.stopped).toBe(false);
+  });
 
   it.todo(
     'does not cut off a call in progress when a Retry-After wait ends - currently the retry calls start(), which stops the UA and terminates the call',

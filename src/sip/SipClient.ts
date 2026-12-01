@@ -107,6 +107,8 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
   private shuttingDown = false;
   /** Pending REGISTER after a failure the server asked us to wait out. */
   private retryTimer?: ReturnType<typeof setTimeout>;
+  /** Work held back until the last call ends, such as a delayed halt. */
+  private afterCalls?: () => void;
 
   get currentAccount(): SipAccount | undefined {
     return this.account;
@@ -178,6 +180,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
    */
   async stop(): Promise<void> {
     this.clearRetry();
+    this.afterCalls = undefined;
     if (this.ua) {
       await this.teardown();
     }
@@ -264,6 +267,9 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     const { account, password } = this;
     if (this.sessions.size === 0) {
       await this.teardown();
+    } else {
+      // stop() drops this, so it can only ever close the UA that failed.
+      this.afterCalls = () => void this.teardown();
     }
     if (retryAt !== undefined && account && password !== undefined) {
       this.retryTimer = setTimeout(() => {
@@ -882,6 +888,12 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     };
     managed.call = ended;
     this.emit('call:ended', ended);
+
+    const after = this.afterCalls;
+    if (after && this.sessions.size === 0) {
+      this.afterCalls = undefined;
+      after();
+    }
   }
 
   /** Stop camera and microphone capture so the hardware indicator clears. */
