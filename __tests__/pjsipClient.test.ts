@@ -145,6 +145,7 @@ describe('PjsipClient registration', () => {
     await client.start({ ...account, tlsCaPem: '  ' }, 'secret');
     expect(iceServersFor).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'acct-1' }),
+      'secret',
     );
     expect(binding.start).toHaveBeenCalledWith(
       expect.objectContaining({

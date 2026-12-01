@@ -25,6 +25,7 @@ import type {
 import { TypedEmitter } from '../utils/emitter';
 import { uuidv4 } from '../utils/id';
 import { bareUri, toSipUri } from '../utils/sipUri';
+import { accountIceServers } from './ClientConfig';
 import type { Engine, EngineEvents, PlaceCallOptions } from './Engine';
 import {
   accountSettings,
@@ -84,10 +85,11 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
 
   constructor(
     private readonly binding: PjsipBinding,
+    // The engine takes its ICE servers when an account starts.
     private readonly iceServersFor: (
       account: SipAccount,
-    ) => Promise<IceServerConfig[]> = account =>
-      Promise.resolve(account.iceServers),
+      password: string,
+    ) => Promise<IceServerConfig[]> = accountIceServers,
   ) {
     super();
   }
@@ -114,7 +116,7 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
     this.password = password;
     this.setRegistration({ state: 'registering' });
     try {
-      const iceServers = await this.iceServersFor(account);
+      const iceServers = await this.iceServersFor(account, password);
       await this.binding.start(
         accountSettings(account, iceServers),
         password,

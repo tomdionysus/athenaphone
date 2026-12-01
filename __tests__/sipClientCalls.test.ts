@@ -81,10 +81,19 @@ jest.mock('../src/sip/SipTrace', () => ({
   },
 }));
 
-jest.mock('../src/sip/ClientConfig', () => ({
-  fetchClientConfig: jest.fn(),
-  usableIceServers: jest.fn((servers: unknown) => servers),
-}));
+jest.mock('../src/sip/ClientConfig', () => {
+  const actual = jest.requireActual('../src/sip/ClientConfig');
+  const mocked = {
+    fetchClientConfig: jest.fn(),
+    usableIceServers: jest.fn((servers: unknown) => servers),
+  };
+  return {
+    ...mocked,
+    // The real lookup, over the mocked request and filter.
+    accountIceServers: (account: unknown, password: string) =>
+      actual.accountIceServers(account, password, mocked),
+  };
+});
 
 interface FakeSession {
   ended: boolean;

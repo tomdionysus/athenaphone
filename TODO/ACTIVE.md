@@ -71,8 +71,9 @@ The engine is arm64-v8a only; the module rejects with
 `src/sip/PjsipClient.ts` is the app's `Engine` on it (translation in
 `pjsipMapping.ts`, end reasons grouped as the JsSIP engine's), and
 Settings, Diagnostics, "PJSIP engine" selects it at the next start. Not
-yet on a phone. Gaps against `SipClient`: no ICE servers from the
-account's configuration URL (only the account's own), no SIP trace, no
+yet on a phone. ICE servers come from the account's configuration URL as
+for JsSIP, but once, when the account starts. Gaps against `SipClient`: TURN
+(the engine uses STUN only), no SIP trace, no
 registration halt on refused credentials (PJSIP retries), the CA is only
 the account's own (system roots, the open question below), video and
 transfer.

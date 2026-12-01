@@ -38,7 +38,7 @@ import { TypedEmitter } from '../utils/emitter';
 import { uuidv4 } from '../utils/id';
 import { canAnswerOffer } from '../utils/sdp';
 import { bareUri, toSipUri } from '../utils/sipUri';
-import { fetchClientConfig, usableIceServers } from './ClientConfig';
+import { accountIceServers } from './ClientConfig';
 import type { Engine, EngineEvents, PlaceCallOptions } from './Engine';
 import { registrationHalt } from './registrationHalt';
 import { sipTrace } from './SipTrace';
@@ -625,24 +625,9 @@ export class SipClient extends TypedEmitter<SipClientEvents> implements Engine {
    * lost to it.
    */
   private async iceServersFor(account: SipAccount): Promise<IceServerConfig[]> {
-    if (!account.configUrl || this.password === undefined) {
-      return account.iceServers;
-    }
-    try {
-      const config = await fetchClientConfig({
-        baseUrl: account.configUrl,
-        realm: account.domain,
-        username: account.authorizationUser || account.username,
-        password: this.password,
-      });
-      return usableIceServers(config.ice_servers);
-    } catch (error) {
-      console.warn(
-        '[sip] client configuration unavailable; using the account ICE servers:',
-        error instanceof Error ? error.message : error,
-      );
-      return account.iceServers;
-    }
+    return this.password === undefined
+      ? account.iceServers
+      : accountIceServers(account, this.password);
   }
 
   private attachUaHandlers(ua: UA): void {

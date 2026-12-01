@@ -7,7 +7,7 @@
 
 import { Utils } from 'jssip';
 
-import type { IceServerConfig } from '../types';
+import type { IceServerConfig, SipAccount } from '../types';
 import '../utils/id';
 
 /**
@@ -291,6 +291,36 @@ export function usableIceServers(
       ...(username !== undefined ? { username } : {}),
       ...(credential !== undefined ? { credential } : {}),
     }));
+}
+
+/**
+ * The ICE servers for an account. With a configuration URL the server is
+ * asked, because the TURN credentials it mints expire; if it cannot be
+ * reached the account's own list is used, so nothing is lost to it.
+ */
+export async function accountIceServers(
+  account: SipAccount,
+  password: string,
+  use = { fetchClientConfig, usableIceServers },
+): Promise<IceServerConfig[]> {
+  if (!account.configUrl) {
+    return account.iceServers;
+  }
+  try {
+    const config = await use.fetchClientConfig({
+      baseUrl: account.configUrl,
+      realm: account.domain,
+      username: account.authorizationUser || account.username,
+      password,
+    });
+    return use.usableIceServers(config.ice_servers);
+  } catch (error) {
+    console.warn(
+      '[sip] client configuration unavailable; using the account ICE servers:',
+      error instanceof Error ? error.message : error,
+    );
+    return account.iceServers;
+  }
 }
 
 function pathOf(url: string): string {
