@@ -351,14 +351,17 @@ class CallControllerImpl {
 
     const wasMissed =
       call.direction === 'inbound' && call.answeredAt === undefined;
+    // A cancel ends through the failed path, so our own doing is checked
+    // before the state.
+    const endedHere = call.endedLocally || call.endReason === 'local-hangup';
     CallKeepService.reportEnded(
       call.id,
       wasMissed
         ? 'missed'
+        : endedHere
+        ? 'local'
         : call.state === 'failed'
         ? 'failed'
-        : call.endReason === 'local-hangup'
-        ? 'local'
         : 'remote',
     );
 

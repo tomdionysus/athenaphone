@@ -751,9 +751,22 @@ describe('a call that ends', () => {
     expect(audio.start).toHaveBeenCalledWith(false);
   });
 
-  it.todo(
-    'reports an outbound call the user cancelled to the system as ended locally - currently reported as "failed", because handleEnded picks the reason from state and endReason === "local-hangup" and never reads endedLocally',
-  );
+  it('reports an outbound call the user cancelled to the system as ended locally', () => {
+    const call = makeCall({ direction: 'outbound', state: 'ringing' });
+    arrive(call);
+
+    // JsSIP ends a cancelled INVITE through its 'failed' event.
+    end({
+      ...call,
+      state: 'failed',
+      endedAt: 3_000,
+      endReason: 'cancelled',
+      endedLocally: true,
+    });
+
+    expect(callKeep.reportEnded).toHaveBeenCalledWith(call.id, 'local');
+    expect(useCallStore.getState().concluded).toBeUndefined();
+  });
 
   it.todo(
     'keeps ringing for a second inbound call when another call ends - currently handleEnded stops the ringtone unconditionally, silencing the call still waiting',
