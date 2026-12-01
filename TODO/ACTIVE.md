@@ -61,21 +61,17 @@ CMake against `tools/build-pjsip.sh android arm64-v8a`, the
 `PjsipEngine` native module, and `src/services/PjsipEngine.ts` in front of
 it (unit-tested against a mocked module). `tools/ci.sh android` builds
 PJSIP first when it is missing; CI installs the NDK and caches PJSIP. The
-release APK builds with it. Nothing calls it yet: CallController still
-drives JsSIP. Not yet proven on a phone: the library loading, PJSIP's
-threads attaching to the JVM, and audio through PJSIP's Android device.
-The engine is arm64-v8a only; the module rejects with
+release APK builds with it, and on a phone the library loads and PJSIP's
+threads attach to the JVM. The engine is arm64-v8a only; the module rejects with
 `E_PJSIP_UNAVAILABLE` elsewhere. x86_64 (the emulator) comes with
 `tools/build-pjsip.sh android x86_64`.
 
 `src/sip/PjsipClient.ts` is the app's `Engine` on it (translation in
 `pjsipMapping.ts`, end reasons grouped as the JsSIP engine's), and
-Settings, Diagnostics, "PJSIP engine" selects it at the next start. Not
-yet on a phone. ICE servers come from the account's configuration URL as
+Settings, Diagnostics, "PJSIP engine" selects it at the next start. ICE servers come from the account's configuration URL as
 for JsSIP, but once, when the account starts. Gaps against `SipClient`: TURN
 (the engine uses STUN only), no SIP trace, no
-registration halt on refused credentials (PJSIP retries), the CA is only
-the account's own (system roots, the open question below), video and
+registration halt on refused credentials (PJSIP retries), video and
 transfer.
 
 The account form has the media encryption choice (Preferred, Required,
@@ -88,21 +84,23 @@ an AthenaSIP node with a Let's Encrypt ECDSA chain: REGISTER, 401,
 REGISTER, 200 in its trace. PJSIP's log goes to logcat as
 `AthenaPhoneSip`, every SIP message while "Verbose SIP logging" is on.
 
-An outbound call there failed, and correctly: the node's 200 to REGISTER
-carries `Service-Route: <sips:10.44.1.20:5061;lr;transport=tls>`, PJSIP
+The first outbound call there failed, and correctly: the node's 200 to
+REGISTER carried a Service-Route naming a bare IP address over TLS, PJSIP
 routes the INVITE by it (RFC 3608), and a certificate cannot be verified
-against a bare IP address (RFC 5922), so the TLS connection is refused
-and the call ends 503. JsSIP ignores Service-Route and so never saw it.
-The fix is AthenaSIP's, confirmed by its session and in test there: on a
-TLS or WSS flow its Service-Route and Record-Route will name the host the
-client asked for in SNI (or its public name). Deploying it to the node
-waits on the maintainer's word and AthenaSIP's next package; its session
-says when it is live. The phone is back on JsSIP.
+against a bare IP address (RFC 5922), so the TLS connection was refused
+and the call ended 503. JsSIP ignores Service-Route and so never saw it.
+AthenaSIP fixed it (0.14.1): on a TLS or WSS flow its Service-Route and
+Record-Route name a host the certificate covers.
 
-Next: a call each way, encrypted and not, once the Service-Route is fixed
-or against another server.Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
-where OpenSSL cannot read the platform store as a file.
-The develop build is on a test phone and registers over TLS.
+With that fix, on the phone on the PJSIP engine over TLS, four calls
+against a far end running the Node engine, each with Opus flowing both
+ways and every Route naming the server's host: phone to far end and far
+end to phone with DTLS-SRTP, and both again with the far end set to plain
+RTP, where the phone (Preferred) fell back to plain. No TLS verification
+errors. The phone is back on JsSIP.
+
+Still to check on the phone with PJSIP: hold, mute, DTMF, audio heard at
+both ends by a person, and a provider.
 
 ## Principles
 
