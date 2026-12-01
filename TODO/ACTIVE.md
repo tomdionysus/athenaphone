@@ -24,8 +24,10 @@ code disagreed with the RFCs or the design, and all 21 are fixed on
 before deleting an account or contact. 816 tests pass; 4 todo wait for
 PJSIP (section 1). None of it has been on a phone yet.
 
-**No release until PJSIP replaces JsSIP.** Next: the engine swap, section 1.
-Check the items under "Waits on the maintainer" first.
+**No release until PJSIP replaces JsSIP.** Next: the engine swap, following
+[`pjsip-engine.md`](pjsip-engine.md), step 1: build PJSIP, OpenSSL and Opus on
+the build cluster (install the Android NDK there) and settle the unknowns.
+The develop build is on a test phone and registers over TLS.
 
 ## Principles
 
@@ -45,9 +47,18 @@ Check the items under "Waits on the maintainer" first.
 
 Not reopened without asking the maintainer.
 
-- Engine: PJSIP (pjsua2, GPLv2 or later) as a Kotlin native module replaces
-  JsSIP and react-native-webrtc. Liblinphone is ruled out. The spike passed:
-  [`pjsip-spike.md`](pjsip-spike.md).
+- Engine: PJSIP (pjsua2, GPLv2 or later) replaces JsSIP and
+  react-native-webrtc. Liblinphone is ruled out. The spike passed:
+  [`pjsip-spike.md`](pjsip-spike.md); the design is
+  [`pjsip-engine.md`](pjsip-engine.md).
+- The engine core is C++ on pjsua2, with thin bindings: JNI for Android,
+  later Obj-C++ for iOS, and a Node binding so the live suites test the
+  shipping engine. (Replaces the earlier plan of a Kotlin module.)
+- PJSIP, OpenSSL and Opus are cross-compiled on the build cluster, with the
+  Android NDK installed there; Gradle's Android build stays on the
+  workstation.
+- BUNDLE: measured in step 1 of the engine work (what PJSIP does, what
+  Asterisk and AthenaSIP accept), then decided.
 - Dark only. The accent marks position, never approval; green, amber and red
   mean state only.
 - Answer green, hang up red, in fixed positions; in a video call the controls
