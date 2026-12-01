@@ -138,7 +138,30 @@ Recorder* InboundTest::recorder = nullptr;
 Engine* InboundTest::engine = nullptr;
 bool InboundTest::registered = false;
 
-TEST_F(InboundTest, RingsIsAnsweredCarriesMediaAndEndsWhenTheCallerHangsUp) {
+TEST_F(InboundTest, RingsIsAnsweredAndEndsWhenTheCallerHangsUp) {
+  auto caller = call_from_1002(3);
+  auto call = ringing();
+  ASSERT_TRUE(call) << "no inbound call";
+  engine->answer(call->id);
+  int id = call->id;
+  ASSERT_TRUE(recorder->wait_for([id](const CallStatus& c) { return c.id == id && c.state == CallState::active; }));
+  auto ended = recorder->wait_for([id](const CallStatus& c) { return c.id == id && c.state == CallState::ended; }, 20s);
+  ASSERT_TRUE(ended);
+  EXPECT_FALSE(ended->ended_locally);
+  std::string output = caller.get();
+  EXPECT_NE(output.find("answered=1"), std::string::npos) << output;
+}
+
+// Answering a DTLS-SRTP offer makes the engine the DTLS client (setup:active,
+// as RFC 5763 recommends), so its handshake must reach Asterisk from the
+// address its answer names. Through Docker Desktop's NAT it arrives from the
+// gateway instead and is dropped, where outbound calls work because Asterisk
+// is the client and sends first. So this needs the fixture without that NAT:
+// host networking on Linux, named by ENGINE_TEST_SERVER.
+TEST_F(InboundTest, AnAnsweredCallCarriesMediaBothWays) {
+  if (std::getenv("ENGINE_TEST_SERVER") == nullptr) {
+    GTEST_SKIP() << "needs the fixture with host networking (Linux), named by ENGINE_TEST_SERVER; Docker Desktop's NAT drops the engine's DTLS handshake";
+  }
   auto caller = call_from_1002(3);
   auto call = ringing();
   ASSERT_TRUE(call) << "no inbound call";
@@ -149,11 +172,8 @@ TEST_F(InboundTest, RingsIsAnsweredCarriesMediaAndEndsWhenTheCallerHangsUp) {
   MediaStats stats = engine->media_stats(id);
   EXPECT_GT(stats.packets_sent, 10u) << "the engine sent no media";
   EXPECT_GT(stats.packets_received, 10u) << "the engine received no media";
-  auto ended = recorder->wait_for([id](const CallStatus& c) { return c.id == id && c.state == CallState::ended; }, 20s);
-  ASSERT_TRUE(ended);
-  EXPECT_FALSE(ended->ended_locally);
+  EXPECT_TRUE(engine->call(id)->encrypted);
   std::string output = caller.get();
-  EXPECT_NE(output.find("answered=1"), std::string::npos) << output;
   EXPECT_EQ(output.find("rtp_rx=0"), std::string::npos) << "the caller received no media: " << output;
 }
 

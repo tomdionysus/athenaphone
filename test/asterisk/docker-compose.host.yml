@@ -1,0 +1,16 @@
+#
+# AthenaPhone - Open Source SIP Softphone
+#
+# Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+# Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+#
+# Host networking, on Linux: no NAT between the fixture and its clients, so
+# media reaches Asterisk from the address the SDP names. Needed for an
+# answered inbound call's DTLS-SRTP, which Docker Desktop's NAT drops.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.host.yml up -d
+#
+# ASTERISK_EXTERNAL_IP is then the machine's own LAN address.
+services:
+  asterisk:
+    network_mode: host

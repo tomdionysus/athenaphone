@@ -39,7 +39,13 @@ build/native/engine_tests
 The account tests need nothing else. The registration tests use the Asterisk
 fixture below and skip when it is not running; `ENGINE_TEST_SERVER` names its
 address (default 127.0.0.1) and `ENGINE_TEST_CA` its CA (default
-`test/asterisk/tls/ca.crt`). `build/native/engine-probe` registers one account
+`test/asterisk/tls/ca.crt`). An answered inbound call's media test also needs the fixture without Docker
+Desktop's NAT, which drops the engine's DTLS handshake when it answers: run
+the fixture with host networking on a Linux machine
+(`docker compose -f docker-compose.yml -f docker-compose.host.yml up -d`,
+with that machine's address as `ASTERISK_EXTERNAL_IP`) and name it with
+`ENGINE_TEST_SERVER`. The test skips, saying so, otherwise.
+`build/native/engine-probe` registers one account
 and places or answers one call against any server, printing the SDP, the
 codec and the RTP packet counts.
 
