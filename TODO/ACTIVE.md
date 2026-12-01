@@ -34,19 +34,23 @@ Step 3 is under way: `native/engine/` registers over UDP, TCP and verified
 TLS, places, holds, mutes and ends calls, and applies the maintainer's media
 encryption policy (per account, default preferred: DTLS-SRTP, falling back
 once to plain RTP on 488 under the same call id; required; off), each call
-reporting whether it is encrypted. `engine_tests`: 39 of 39 against the
-Asterisk fixture. Open defects in the engine, to fix before it ships: none known.
+reporting whether it is encrypted. It answers and rejects inbound calls,
+sends DTMF (RFC 4733, SIP INFO, automatic) and reports DTMF received. A hold
+during the DTLS handshake waits for the keys; an account's connections are
+shut when it stops, so a change of trusted CA takes effect at once; the
+plain-RTP retry runs from PJSIP's timer. `engine_tests`: 47 of 47 against the
+Asterisk fixture, three runs. An answered inbound call's DTLS-SRTP media
+needs the fixture without Docker Desktop's NAT; against the fixture with
+host networking on a build machine it passes.
 
+Open, unproven: once in five full runs (before reports from stopped
+accounts were dropped), the wrong-password test saw 503 instead of 401 right
+after the CA-switching test. Not reproduced since, with or without logging;
+its cause is unknown.
 
-Inbound calls work: ring, answer, the caller's BYE, 486 and 603. An answered
-call's DTLS-SRTP media needs the fixture without Docker Desktop's NAT (the
-engine answers as DTLS client, and the NAT drops its handshake); against the
-fixture with host networking on a build machine, all 41 non-TLS engine tests
-pass, inbound media included.
-
-Next in step 3, in order: the two defects above, then DTMF (verified through the fixture's AMI), STUN for the media
-address, then the Node binding so `test:integration` runs on PJSIP, then the
-JNI module, and the account form's media encryption setting in the app.
+Next in step 3, in order: STUN for the media address, then the Node binding
+so `test:integration` runs on PJSIP, then the JNI module, and the account
+form's media encryption setting in the app.
 Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
 where OpenSSL cannot read the platform store as a file.
 The develop build is on a test phone and registers over TLS.
