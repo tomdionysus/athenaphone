@@ -319,11 +319,27 @@ describe('the long-press menu', () => {
     expect(stored()[0].favorite).toBe(false);
   });
 
-  it('deletes a contact', async () => {
+  it('asks before deleting a contact, and keeps it when cancelled', async () => {
     seed([lobby, reception]);
     const root = render();
     await hold(byText(root, 'Lobby', 'onLongPress'));
     await tap(byText(root, 'Delete contact'));
+
+    expect(hasText(root, 'Delete Lobby?')).toBe(true);
+    expect(hasText(root, 'This cannot be undone.')).toBe(true);
+    expect(stored()).toEqual([lobby, reception]);
+
+    await tap(byText(root, 'Cancel'));
+    expect(hasText(root, 'Delete Lobby?')).toBe(false);
+    expect(stored()).toEqual([lobby, reception]);
+  });
+
+  it('deletes a contact once confirmed', async () => {
+    seed([lobby, reception]);
+    const root = render();
+    await hold(byText(root, 'Lobby', 'onLongPress'));
+    await tap(byText(root, 'Delete contact'));
+    await tap(byText(root, 'Delete'));
     expect(stored().map(contact => contact.id)).toEqual(['c-1']);
     expect(hasText(root, 'Lobby')).toBe(false);
   });

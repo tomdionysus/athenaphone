@@ -92,7 +92,18 @@ export function ContactsScreen() {
           {
             label: 'Delete contact',
             tone: 'danger',
-            onPress: () => void removeContact(contact.id),
+            onPress: () => {
+              void Dialog.confirm({
+                title: `Delete ${contact.displayName}?`,
+                message: 'This cannot be undone.',
+                confirmLabel: 'Delete',
+                destructive: true,
+              }).then(confirmed => {
+                if (confirmed) {
+                  void removeContact(contact.id);
+                }
+              });
+            },
           },
         ],
       });
