@@ -15,6 +15,7 @@ import { Platform } from 'react-native';
 import InCallManager from 'react-native-incall-manager';
 
 import { AudioService } from '../src/services/AudioService';
+import { defaultSettings, useSettingsStore } from '../src/store/settingsStore';
 
 const icm = InCallManager as unknown as Record<string, jest.Mock>;
 
@@ -23,6 +24,7 @@ describe('AudioService', () => {
     // Leave whatever session the previous test entered, then forget the calls.
     AudioService.stop();
     jest.clearAllMocks();
+    useSettingsStore.setState({ ...defaultSettings });
   });
 
   afterEach(() => {
@@ -96,9 +98,26 @@ describe('AudioService', () => {
       ).toBeGreaterThan(icm.startProximitySensor.mock.invocationCallOrder[0]);
     });
 
-    it.todo(
-      'starts a video call on the earpiece when the "loudspeaker on video" setting is off - currently start(true) always forces the loudspeaker and nothing reads autoSpeakerOnVideo',
-    );
+    it('starts a video call on the earpiece when the "loudspeaker on video" setting is off', () => {
+      useSettingsStore.setState({ autoSpeakerOnVideo: false });
+
+      AudioService.start(true);
+
+      expect(icm.setKeepScreenOn).toHaveBeenLastCalledWith(true);
+      expect(icm.setForceSpeakerphoneOn).toHaveBeenLastCalledWith(false);
+      expect(AudioService.currentRoute).toBe('earpiece');
+    });
+
+    it('keeps the earpiece for an upgrade to video when the setting is off', () => {
+      useSettingsStore.setState({ autoSpeakerOnVideo: false });
+      AudioService.start(false);
+      icm.setForceSpeakerphoneOn.mockClear();
+
+      AudioService.start(true);
+
+      expect(icm.setForceSpeakerphoneOn).not.toHaveBeenCalled();
+      expect(AudioService.currentRoute).toBe('earpiece');
+    });
   });
 
   describe('leaving a call', () => {

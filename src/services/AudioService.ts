@@ -8,7 +8,13 @@
 import { Platform } from 'react-native';
 import InCallManager from 'react-native-incall-manager';
 
+import { useSettingsStore } from '../store/settingsStore';
 import type { AudioRoute } from '../types';
+
+/** Whether a video call goes to the loudspeaker, per the user's setting. */
+function speakerForVideo(): boolean {
+  return useSettingsStore.getState().autoSpeakerOnVideo;
+}
 
 /**
  * Owns the audio session for the lifetime of a call: routing, proximity
@@ -22,7 +28,10 @@ class AudioServiceImpl {
   private started = false;
   private route: AudioRoute = 'earpiece';
 
-  /** Enter in-call audio mode. `video` picks the loudspeaker by default. */
+  /**
+   * Enter in-call audio mode. `video` picks the loudspeaker unless the user
+   * turned "Speaker for video calls" off.
+   */
   start(video: boolean): void {
     if (this.started) {
       this.setMedia(video);
@@ -38,7 +47,7 @@ class AudioServiceImpl {
       InCallManager.startProximitySensor();
     }
     this.started = true;
-    this.setSpeaker(video);
+    this.setSpeaker(video && speakerForVideo());
   }
 
   /** Leave in-call audio mode and restore the normal media routing. */
@@ -138,7 +147,7 @@ class AudioServiceImpl {
       return;
     }
     InCallManager.stopProximitySensor();
-    if (this.route === 'earpiece') {
+    if (this.route === 'earpiece' && speakerForVideo()) {
       this.setSpeaker(true);
     }
   }
