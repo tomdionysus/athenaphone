@@ -178,10 +178,12 @@ export function AccountScreen({ accountId, onDone }: AccountScreenProps) {
       return;
     }
 
-    if (configUrl.trim() && !/^https?:\/\//.test(configUrl.trim())) {
+    // The reply carries ICE and TURN credentials signed with the account's
+    // password, so it is never fetched in the clear.
+    if (configUrl.trim() && !/^https:\/\//i.test(configUrl.trim())) {
       void Dialog.alert(
         'Invalid configuration URL',
-        'The server configuration URL must start with https:// or http://.',
+        'The server configuration URL must start with https://.',
       );
       return;
     }

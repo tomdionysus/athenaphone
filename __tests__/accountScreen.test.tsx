@@ -344,9 +344,23 @@ describe('a new account', () => {
     expect(saved()).toEqual([]);
   });
 
-  it.todo(
-    'refuses an http:// server configuration URL, since docs/using.md says it must be HTTPS - currently http:// is accepted and saved',
-  );
+  it('refuses an http:// configuration URL, which must be HTTPS', async () => {
+    const platformAlert = jest.spyOn(Alert, 'alert');
+    const { root, onDone } = render();
+    type(root, 'Username', '1001');
+    type(root, 'Password', 'secret');
+    type(root, 'Domain', 'pbx.example.com');
+    type(root, 'Server configuration URL', 'http://192.0.2.12:8443');
+    await tap(byText(root, 'Save'));
+
+    expect(hasText(root, 'Invalid configuration URL')).toBe(true);
+    expect(
+      hasText(root, 'The server configuration URL must start with https://.'),
+    ).toBe(true);
+    expect(saved()).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(platformAlert).not.toHaveBeenCalled();
+  });
 });
 
 describe('choosing the transport', () => {
