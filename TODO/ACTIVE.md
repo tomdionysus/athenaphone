@@ -24,9 +24,12 @@ code disagreed with the RFCs or the design, and all 21 are fixed on
 before deleting an account or contact. 816 tests pass; 4 todo wait for
 PJSIP (section 1). None of it has been on a phone yet.
 
-**No release until PJSIP replaces JsSIP.** Next: the engine swap, following
-[`pjsip-engine.md`](pjsip-engine.md), step 1: build PJSIP, OpenSSL and Opus on
-the build cluster (install the Android NDK there) and settle the unknowns.
+**No release until PJSIP replaces JsSIP.** The engine swap follows
+[`pjsip-engine.md`](pjsip-engine.md). Steps 1 and 2 are done: PJSIP builds for
+Android, macOS and Linux (`tools/build-pjsip.sh`), and `native/tools/engine_probe.cpp`
+proved plain RTP (Asterisk, and a commodity provider), DTLS-SRTP (Asterisk,
+and through AthenaSIP over TLS); the app drives an `Engine` interface. Next:
+step 3, the C++ engine core, registration first.
 The develop build is on a test phone and registers over TLS.
 
 ## Principles

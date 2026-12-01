@@ -69,6 +69,15 @@ AthenaSIP node:
   through rtpengine: answered, 155 RTP packets out and 168 in.
 - PJSIP's default codec order chose Speex at 16 kHz; the engine sets the
   order (Opus first, then G.722 and G.711).
+- **A commodity provider over UDP behind NAT**, plain RTP: registered, the
+  voicemail call answered with PCMA, 405 RTP packets sent and 381 received
+  from the provider. That the provider received ours is not shown (voicemail
+  plays either way); the phone check in step 9 settles it by ear. The offer
+  carried the private address (`c=IN IP4` of the LAN), which worked only
+  because the provider answers to the source of our RTP: the engine needs
+  STUN or NAT rewriting for media.
+
+Step 1 is settled except BUNDLE and video rendering, which move to step 5.
 
 ## Shape
 
