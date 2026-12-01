@@ -59,9 +59,16 @@ AthenaSIP node:
   system roots, as the app does today.
 - **An INVITE relayed by AthenaSIP (rtpengine)** is 4985 bytes, past
   PJSIP's default `PJSIP_MAX_PKT_LEN` of 4000, and was refused with
-  `PJSIP_ERXOVERFLOW`. Raised to 16384, it is still refused over TLS though
-  the message is complete and well formed (1146 bytes of headers,
-  `Content-Length: 3839`, 3839 bytes of body). Under investigation.
+  `PJSIP_ERXOVERFLOW`. The build sets 16384. Its first attempt still
+  compiled 4000 in, because PJSIP puts the `--with-ssl` prefix's include
+  directory ahead of its own and a previous install's headers sat there; the
+  script now installs OpenSSL and Opus into their own prefix and builds from
+  an empty tree, and the compiled limit is checked in the binary
+  (`otool -tV`: `cmpq $0x4000` in `pjsip_tpmgr_receive_packet`).
+- **A call through AthenaSIP**, PJSIP to PJSIP over TLS with DTLS-SRTP
+  through rtpengine: answered, 155 RTP packets out and 168 in.
+- PJSIP's default codec order chose Speex at 16 kHz; the engine sets the
+  order (Opus first, then G.722 and G.711).
 
 ## Shape
 
