@@ -731,7 +731,10 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
   }
 
   private attachSessionHandlers(managed: ManagedSession): void {
-    const { session, call } = managed;
+    const { session } = managed;
+    // managed.call is replaced on every patch; only its fixed fields are
+    // safe to take once here.
+    const { id: callId, direction } = managed.call;
 
     session.on('peerconnection', ({ peerconnection }) => {
       this.bindRemoteTrack(managed, peerconnection);
@@ -758,7 +761,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     });
 
     session.on('progress', () => {
-      if (call.direction === 'outbound') {
+      if (direction === 'outbound') {
         this.patch(managed, { state: 'ringing' });
       }
     });
@@ -767,7 +770,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     // 200 and is answering until the ACK confirms it.
     session.on('accepted', () => {
       this.patch(managed, {
-        state: call.direction === 'inbound' ? 'answering' : 'active',
+        state: direction === 'inbound' ? 'answering' : 'active',
         answeredAt: Date.now(),
       });
     });
@@ -775,7 +778,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     session.on('confirmed', () => {
       this.patch(managed, {
         state: 'active',
-        answeredAt: call.answeredAt ?? Date.now(),
+        answeredAt: managed.call.answeredAt ?? Date.now(),
       });
     });
 
@@ -791,7 +794,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
 
     session.on('newDTMF', (event: IncomingDTMFEvent | OutgoingDTMFEvent) => {
       if (event.originator === 'remote') {
-        this.emit('dtmf:received', { callId: call.id, tone: event.dtmf.tone });
+        this.emit('dtmf:received', { callId, tone: event.dtmf.tone });
       }
     });
 
@@ -809,7 +812,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
         tone &&
         /^[0-9A-D#*]$/i.test(tone)
       ) {
-        this.emit('dtmf:received', { callId: call.id, tone });
+        this.emit('dtmf:received', { callId, tone });
       }
     });
 

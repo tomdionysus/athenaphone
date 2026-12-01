@@ -417,9 +417,31 @@ describe('SipClient outgoing call progress', () => {
     expect(harness.client.getCall(call.id)?.state).toBe('active');
   });
 
-  it.todo(
-    "keeps the answer time of the 200 when the ACK follows - currently 'confirmed' reads answeredAt from the call captured when the handlers were attached, which never has one, so the ACK time overwrites it",
-  );
+  it('keeps the answer time of the 200 when the ACK follows', async () => {
+    const harness = await started();
+    const { session, call } = await dial(harness);
+
+    jest.setSystemTime(NOW + 5_000);
+    session.emit('accepted', { originator: 'remote' });
+    jest.setSystemTime(NOW + 5_100);
+    session.emit('confirmed', { originator: 'local' });
+    expect(harness.client.getCall(call.id)).toMatchObject({
+      state: 'active',
+      answeredAt: NOW + 5_000,
+    });
+  });
+
+  it('keeps the answer time of the 200 it sent when the ACK arrives', async () => {
+    const harness = await started();
+    const { session, call } = ring(harness);
+    await harness.client.answerCall(call!.id);
+
+    jest.setSystemTime(NOW + 3_000);
+    session.emit('accepted', { originator: 'local' });
+    jest.setSystemTime(NOW + 3_200);
+    session.emit('confirmed', { originator: 'remote' });
+    expect(harness.client.getCall(call!.id)?.answeredAt).toBe(NOW + 3_000);
+  });
 
   it('records the answer time on the ACK when the 200 went unreported', async () => {
     const harness = await started();
