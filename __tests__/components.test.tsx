@@ -219,6 +219,22 @@ describe('Dialpad', () => {
     expect(hasText(root, '+')).toBe(true);
   });
 
+  it('lines every digit up, whether or not letters print under it', () => {
+    for (const compact of [false, true]) {
+      const { root } = render(
+        <Dialpad onPress={jest.fn()} compact={compact} />,
+      );
+      const layouts = digits.map(digit =>
+        byLabel(root, `Dial ${digit}`)
+          .findAllByType(Text)
+          .map(text => StyleSheet.flatten(text.props.style)),
+      );
+      for (const layout of layouts) {
+        expect(layout).toEqual(layouts[1]);
+      }
+    }
+  });
+
   it('passes each pressed digit on, with a tap of feedback', () => {
     useSettingsStore.setState({ dialpadTones: true });
     const vibrate = jest.spyOn(Vibration, 'vibrate').mockImplementation();

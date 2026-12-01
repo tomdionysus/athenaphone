@@ -78,7 +78,14 @@ export function Dialpad({
           <Text style={[styles.digit, compact && styles.digitCompact]}>
             {digit}
           </Text>
-          {letters ? <Text style={styles.letters}>{letters}</Text> : null}
+          {/* Every key keeps the letters line, blank where there are no
+              letters, so all the digits sit at one height. */}
+          <Text
+            style={styles.letters}
+            importantForAccessibility={letters ? 'auto' : 'no'}
+          >
+            {letters ?? ' '}
+          </Text>
         </Pressable>
       ))}
     </View>
