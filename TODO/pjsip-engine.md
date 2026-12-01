@@ -37,6 +37,32 @@ transfer. The unit suite holds `it.todo` tests for four of these.
   browser-facing WebRTC servers may insist on; how video renders into a React
   Native view on Android.
 
+## Measured in step 1
+
+With `native/tools/engine_probe.cpp` (PJSIP 2.17, OpenSSL 3.5.9, Opus 1.6.1,
+macOS build, null audio device), against the Asterisk fixture and an
+AthenaSIP node:
+
+- **Plain RTP** to the fixture's non-WebRTC endpoint over TCP: registered,
+  answered, PCMU, 254 RTP packets out and 250 echoed back.
+- **DTLS-SRTP** to the fixture's `webrtc = yes` endpoint over TCP: ICE,
+  rtcp-mux and DTLS (`a=setup`, SHA-256 fingerprints) negotiated, Opus at
+  48 kHz, 192 packets each way. PJSIP offers `UDP/TLS/RTP/SAVP`, not
+  `SAVPF`, and Asterisk accepts it.
+- **BUNDLE**: an audio-only call carries no `a=group:BUNDLE` either way, so it
+  does not arise until video is offered. Measured again with video (step 5).
+- PJSIP offers a text stream (`m=text`, T.140) by default; the engine turns
+  it off.
+- **TLS to a node with a Let's Encrypt ECDSA chain**: macOS's
+  `/etc/ssl/cert.pem` lacks ISRG Root X2, as Android 7 to 13 does; with X2
+  given as the CA, registration succeeds. The engine trusts X2 beside the
+  system roots, as the app does today.
+- **An INVITE relayed by AthenaSIP (rtpengine)** is 4985 bytes, past
+  PJSIP's default `PJSIP_MAX_PKT_LEN` of 4000, and was refused with
+  `PJSIP_ERXOVERFLOW`. Raised to 16384, it is still refused over TLS though
+  the message is complete and well formed (1146 bytes of headers,
+  `Content-Length: 3839`, 3839 bytes of body). Under investigation.
+
 ## Shape
 
 ```
