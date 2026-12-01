@@ -426,6 +426,10 @@ void Engine::start(const AccountSettings& settings, const std::string& password,
     }
     _transport_id = _endpoint->transportCreate(transport_type(settings.transport), transport);
     config.sipConfig.transportId = _transport_id;
+    // This account's STUN servers set the media's public address, resolved
+    // now so the first call already has it. PJSIP refuses an empty list; an
+    // account with none turns STUN off for its media instead.
+    if (std::vector<std::string> stun = stun_servers(settings); !stun.empty()) _endpoint->natUpdateStunServers(stun, true);
 
     _domain = settings.domain;
     unsigned generation;
@@ -713,6 +717,12 @@ MediaStats Engine::media_stats(int id) const {
     stats.packets_received = stat.rtcp.rxStat.pkt;
     pj::StreamInfo info = call->getStreamInfo(0);
     stats.codec = info.codecName + "/" + std::to_string(info.codecClockRate);
+    pjmedia_transport_info transport;
+    pjmedia_transport_info_init(&transport);
+    if (pjsua_call_get_med_transport_info(call->getId(), 0, &transport) == PJ_SUCCESS) {
+      char address[PJ_INET6_ADDRSTRLEN + 10];
+      stats.published_address = pj_sockaddr_print(&transport.sock_info.rtp_addr_name, address, sizeof(address), 3);
+    }
   } catch (const pj::Error&) {
     // No stream yet, or no longer.
   }

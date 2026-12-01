@@ -61,7 +61,7 @@ if(ENGINE_BUILD_TESTING)
   find_package(GTest CONFIG REQUIRED)
   add_executable(engine_tests engine/test/account_test.cpp engine/test/registration_test.cpp engine/test/calls_test.cpp
                               engine/test/encryption_test.cpp engine/test/inbound_test.cpp
-                              engine/test/dtmf_test.cpp)
+                              engine/test/dtmf_test.cpp engine/test/stun_test.cpp)
   target_compile_definitions(engine_tests PRIVATE ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" ENGINE_PROBE_PATH="$<TARGET_FILE:engine-probe>")
   add_dependencies(engine_tests engine-probe)
   target_link_libraries(engine_tests PRIVATE engine GTest::gtest_main engine_warnings)

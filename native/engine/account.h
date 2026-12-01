@@ -72,6 +72,10 @@ std::string route_uri(const AccountSettings& settings);
 // transport the engine does not carry yet.
 pj::AccountConfig account_config(const AccountSettings& settings, const std::string& password);
 
+// The STUN servers among the account's ICE servers, as host:port (the port
+// 3478 when none is given, RFC 5389 9): stun:host[:port] entries.
+std::vector<std::string> stun_servers(const AccountSettings& settings);
+
 // The same account for a preferred-encryption call's plain-RTP retry: the
 // same identity, route and credentials, plain RTP, and no registration of its
 // own.

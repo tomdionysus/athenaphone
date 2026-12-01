@@ -103,6 +103,10 @@ pj::AccountConfig account_config(const AccountSettings& settings, const std::str
   config.natConfig.sipOutboundRegId = "1";
   if (settings.keep_alive_interval) config.natConfig.udpKaIntervalSec = settings.keep_alive_interval;
 
+  // Media takes its public address from STUN, where the account names a
+  // server; SIP relies on rport and the registrar's view (RFC 3581, 5626).
+  config.natConfig.mediaStunUse = stun_servers(settings).empty() ? PJSUA_STUN_USE_DISABLED : PJSUA_STUN_USE_DEFAULT;
+  config.natConfig.sipStunUse = PJSUA_STUN_USE_DISABLED;
   config.natConfig.iceEnabled = true;
   for (const IceServer& server : settings.ice_servers) {
     if (server.uri.rfind("turn:", 0) == 0) {
@@ -122,6 +126,16 @@ pj::AccountConfig account_config(const AccountSettings& settings, const std::str
     config.mediaConfig.srtpOpt.keyings = {PJMEDIA_SRTP_KEYING_DTLS_SRTP, PJMEDIA_SRTP_KEYING_SDES};
   }
   return config;
+}
+
+std::vector<std::string> stun_servers(const AccountSettings& settings) {
+  std::vector<std::string> servers;
+  for (const IceServer& server : settings.ice_servers) {
+    if (server.uri.rfind("stun:", 0) != 0) continue;
+    std::string host = server.uri.substr(5, server.uri.find('?') == std::string::npos ? std::string::npos : server.uri.find('?') - 5);
+    servers.push_back(has_port(host) ? host : host + ":3478");
+  }
+  return servers;
 }
 
 pj::AccountConfig plain_media_config(const AccountSettings& settings, const std::string& password) {

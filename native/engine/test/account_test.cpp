@@ -134,6 +134,23 @@ TEST(Account, UsesTheFirstTurnServerWithItsCredentials) {
   EXPECT_EQ(config.natConfig.turnPassword, "pass");
 }
 
+TEST(Account, StunServersAreTheStunIceServersWithTheDefaultPort) {
+  AccountSettings s = settings();
+  s.ice_servers = {{"stun:stun.example.com", "", ""}, {"turn:turn.example.com:3478", "u", "p"}, {"stun:stun2.example.com:3479", "", ""}};
+  EXPECT_EQ(stun_servers(s), (std::vector<std::string>{"stun.example.com:3478", "stun2.example.com:3479"}));
+}
+
+TEST(Account, MediaUsesStunWhereTheAccountNamesAServerAndSipUsesRport) {
+  AccountSettings s = settings();
+  s.ice_servers = {{"stun:stun.example.com", "", ""}};
+  pj::AccountConfig config = account_config(s, "secret");
+  EXPECT_EQ(config.natConfig.mediaStunUse, PJSUA_STUN_USE_DEFAULT);
+  EXPECT_EQ(config.natConfig.sipStunUse, PJSUA_STUN_USE_DISABLED);
+}
+
+// Not an earlier account's servers: the engine's STUN list is shared.
+TEST(Account, MediaUsesNoStunWhereTheAccountNamesNone) { EXPECT_EQ(account_config(settings(), "secret").natConfig.mediaStunUse, PJSUA_STUN_USE_DISABLED); }
+
 TEST(Account, RefusesAnAccountWithoutAUserOrDomain) {
   AccountSettings s = settings();
   s.username.clear();

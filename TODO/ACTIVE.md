@@ -48,7 +48,11 @@ accounts were dropped), the wrong-password test saw 503 instead of 401 right
 after the CA-switching test. Not reproduced since, with or without logging;
 its cause is unknown.
 
-Next in step 3, in order: STUN for the media address, then the Node binding
+Media takes its public address from the account's STUN servers (tested against a
+STUN server of the test's own); an account without one uses none.
+`engine_tests`: 52 of 52.
+
+Next in step 3, in order: the Node binding
 so `test:integration` runs on PJSIP, then the JNI module, and the account
 form's media encryption setting in the app.
 Open: how the engine trusts the system roots plus ISRG Root X2 on Android,

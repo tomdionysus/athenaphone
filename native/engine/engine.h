@@ -54,7 +54,8 @@ struct CallStatus {
 struct MediaStats {
   unsigned long packets_sent = 0;
   unsigned long packets_received = 0;
-  std::string codec;  // "opus/48000"
+  std::string codec;              // "opus/48000"
+  std::string published_address;  // what our SDP tells the far end: host:port
 };
 
 class Listener {
