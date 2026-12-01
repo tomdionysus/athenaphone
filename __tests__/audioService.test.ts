@@ -84,9 +84,17 @@ describe('AudioService', () => {
       expect(AudioService.currentRoute).toBe('bluetooth');
     });
 
-    it.todo(
-      'stops the proximity sensor when a running audio call is upgraded to video - currently setMedia only changes keep-screen-on and the route, so the screen still blanks near the face',
-    );
+    it('stops the proximity sensor when a running audio call is upgraded to video', () => {
+      AudioService.start(false);
+      expect(icm.startProximitySensor).toHaveBeenCalledTimes(1);
+
+      AudioService.start(true);
+
+      expect(icm.stopProximitySensor).toHaveBeenCalledTimes(1);
+      expect(
+        icm.stopProximitySensor.mock.invocationCallOrder[0],
+      ).toBeGreaterThan(icm.startProximitySensor.mock.invocationCallOrder[0]);
+    });
 
     it.todo(
       'starts a video call on the earpiece when the "loudspeaker on video" setting is off - currently start(true) always forces the loudspeaker and nothing reads autoSpeakerOnVideo',

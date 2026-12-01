@@ -134,7 +134,11 @@ class AudioServiceImpl {
   /** Switch an already-running session between audio and video profiles. */
   private setMedia(video: boolean): void {
     InCallManager.setKeepScreenOn(video);
-    if (video && this.route === 'earpiece') {
+    if (!video) {
+      return;
+    }
+    InCallManager.stopProximitySensor();
+    if (this.route === 'earpiece') {
       this.setSpeaker(true);
     }
   }
