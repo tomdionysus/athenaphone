@@ -301,8 +301,13 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     this.ua?.register();
   }
 
+  /**
+   * Remove this phone's own binding: its Contact with expires=0. Contact: *
+   * would also remove every other device registered to the address of
+   * record (RFC 3261 10.2.2).
+   */
   unregister(): void {
-    this.ua?.unregister({ all: true });
+    this.ua?.unregister({ all: false });
   }
 
   /** Re-REGISTER after a network change, without rebuilding the UA. */

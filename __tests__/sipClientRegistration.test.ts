@@ -510,9 +510,12 @@ describe('SipClient register, unregister and refresh', () => {
     expect(ua.unregister).toHaveBeenCalledTimes(1);
   });
 
-  it.todo(
-    "unregister() removes only this device's binding (its Contact with expires=0, RFC 3261 10.2.2) - currently it sends Contact: * and removes every device registered to the address of record",
-  );
+  it("removes only this device's binding, not every device's (RFC 3261 10.2.2)", async () => {
+    const { client, ua } = await started();
+    client.unregister();
+    const [options] = ua.unregister.mock.calls[0];
+    expect(options?.all).not.toBe(true);
+  });
 
   it('refreshes the registration after a network change while connected', async () => {
     const { client, ua } = await started();
