@@ -71,7 +71,8 @@ configure.
 Each step ends with tests passing and its own commit.
 
 1. **Settle the unknowns.** Build PJSIP with OpenSSL and Opus for the host and
-   arm64; prove DTLS-SRTP against the Asterisk fixture (`webrtc = yes`) and
+   arm64; (done: Android arm64-v8a on the workstation, Linux aarch64 on
+   the cluster, both with SSL and Opus detected) prove DTLS-SRTP against the Asterisk fixture (`webrtc = yes`) and
    plain RTP against a provider; find out about BUNDLE and video rendering.
    Record the answers here.
 2. **`Engine` interface.** Extract it from `SipClient`; the JsSIP
