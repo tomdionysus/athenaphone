@@ -2,6 +2,32 @@
 
 What each release shipped, newest first.
 
+## Unreleased, on develop
+
+- Builds signed with EC P-256 keys; ISRG Root X2 trusted alongside the
+  system roots. On a test phone: registered over TLS (REGISTER, 401,
+  REGISTER, 200).
+- A Code of Conduct, a changelog, quieter CI.
+- Unit coverage from 39% to 99.7% of lines and 25% to 95.7% of branches, in
+  35 new test files written from the RFCs and the design, with a floor in
+  `jest.config.js`.
+- The 21 disagreements those tests found, fixed one commit each: in the SIP
+  client (a delayed halt closes the UA; Retry-After waits for calls to end;
+  unregister removes only this binding; answering until the ACK; the
+  answer time kept; media failures recorded as errors; held while either
+  side holds; video only once negotiated; a transfer only once its NOTIFY
+  succeeds), in the call services (a cancel reported as local; a waiting
+  call keeps ringing; the proximity sensor, speaker-on-video and vibrate
+  settings honoured; tones silenced before audio starts; the critical-action
+  lock kept), and in the UI (Answer guarded against a second press;
+  HTTPS-only configuration URL; WS offered; the Ringtone switch usable;
+  missed calls stay missed after Recents is opened).
+- By the maintainer's decision: a declined call reads Declined, and deleting
+  an account or a contact asks first.
+
+Verified: `tools/ci.sh check` clean; 816 tests passed, 4 todo (waiting for
+PJSIP), lines 99.67%, branches 95.71%. Not yet on a phone.
+
 ## 0.6.0
 
 Work that was on `develop` but missed 0.5.1.

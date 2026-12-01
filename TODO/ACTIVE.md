@@ -17,9 +17,12 @@ registers over TLS to a node with a Let's Encrypt ECDSA chain (REGISTER,
 401, REGISTER, 200 in the trace). Still to check on the phone: a call each
 way, and hold.
 
-Unit coverage went from 39% to 99.7% of lines (floor enforced in
-`jest.config.js`); the tests found 21 places where the code disagreed with
-the RFCs or the design, being fixed on `develop`.
+Unit coverage went from 39% to 99.7% of lines and 25% to 95.7% of branches
+(floor enforced in `jest.config.js`). The tests found 21 places where the
+code disagreed with the RFCs or the design, and all 21 are fixed on
+`develop`, as are a declined call reading Declined and confirmations
+before deleting an account or contact. 816 tests pass; 4 todo wait for
+PJSIP (section 1). None of it has been on a phone yet.
 
 **No release until PJSIP replaces JsSIP.** Next: the engine swap, section 1.
 Check the items under "Waits on the maintainer" first.
@@ -183,6 +186,19 @@ should be rechecked, not fixed, once PJSIP is in.
 - [ ] No way to drop video from a call once added.
 - [ ] Only a contact's first number is dialable.
 - [ ] Bluetooth is offered as an audio route even when nothing is paired.
+- [ ] **Answering or declining one of two ringing calls silences the other**:
+      `CallController.answerCall` and `rejectCall` stop the ringtone
+      outright (law 2).
+- [ ] **Nothing listens to `SipClient`'s `error` event**, so a far end
+      refusing video, or a transfer that failed, is never shown to the user.
+- [ ] A transfer whose BYE arrives before its 2xx NOTIFY is recorded as a
+      remote hang-up, not a transfer.
+- [ ] The account form saves WSS with a `ws://` URI (and WS with `wss://`),
+      and the WebSocket URI placeholder always shows `wss://`.
+- [ ] "Clear saved password" removes the keychain password without asking.
+- [ ] `docs/using.md` does not describe the Declined row in Recents.
+- [ ] (current engine) JsSIP ends the whole call with 500 when a re-INVITE
+      to add video gets an error response, instead of keeping the audio.
 - [ ] A Jest worker fails to exit cleanly after the unit suite (with or
       without the RSA server test): a test leaves a handle open. The results
       are unaffected; find it with `--detectOpenHandles`.

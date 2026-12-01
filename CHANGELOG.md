@@ -12,6 +12,8 @@ first. `TODO/COMPLETED.md` has the working record behind each.
   can verify servers whose Let's Encrypt chain is ECDSA throughout.
 - `npm run test:athenasip` can reach a deployed node's HTTPS API.
 - A Code of Conduct and this changelog.
+- Unit coverage from 39% to 99.7% of lines, and 21 bugs those tests found fixed: among them an answer time overwritten by the ACK, a refused transfer recorded as transferred, unregister signing out every device, a second ringing call silenced, missed calls shown as not connected, and the Speaker for video calls and Vibrate on ring settings ignored.
+- A declined call reads Declined in Recents. Deleting an account or a contact asks first. WS is offered as a transport, and the server configuration URL must be HTTPS.
 
 ## 0.6.0
 
