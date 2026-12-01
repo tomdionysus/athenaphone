@@ -166,7 +166,9 @@ napi_value object_of(napi_env env, const CallStatus& call) {
 template <typename Payload>
 class Channel {
  public:
+  // A null callback makes a channel that drops what it is sent.
   Channel(napi_env env, napi_value callback, const char* name) {
+    if (!callback) return;
     napi_value resource_name = make_string(env, name);
     CHECK(napi_create_threadsafe_function(env, callback, nullptr, resource_name, 0, 1, nullptr, nullptr, nullptr, &call_js, &_function));
     CHECK(napi_unref_threadsafe_function(env, _function));  // the engine does not keep the process alive
@@ -193,6 +195,14 @@ class Channel {
 
   static napi_value to_js(napi_env env, const Registration& registration) { return object_of(env, registration); }
   static napi_value to_js(napi_env env, const CallStatus& call) { return object_of(env, call); }
+  static napi_value to_js(napi_env env, const SipMessage& message) {
+    napi_value object;
+    napi_create_object(env, &object);
+    set(env, object, "direction", make_string(env, message.sent ? "sent" : "received"));
+    set(env, object, "transport", make_string(env, message.transport));
+    set(env, object, "text", make_string(env, message.text));
+    return object;
+  }
   static napi_value to_js(napi_env env, const std::pair<int, char>& dtmf) {
     napi_value object;
     napi_create_object(env, &object);
@@ -210,6 +220,7 @@ class Binding : public Listener {
       : _registration(env, property(env, listener, "onRegistration"), "onRegistration"),
         _call(env, property(env, listener, "onCall"), "onCall"),
         _dtmf(env, property(env, listener, "onDtmf"), "onDtmf"),
+        _message(env, has(env, listener, "onMessage") ? property(env, listener, "onMessage") : nullptr, "onMessage"),
         engine(std::make_unique<Engine>(*this, options)) {}
 
   ~Binding() override { close(); }
@@ -217,18 +228,21 @@ class Binding : public Listener {
   void on_registration(const Registration& registration) override { _registration.send(registration); }
   void on_call(const CallStatus& call) override { _call.send(call); }
   void on_dtmf(int call_id, char digit) override { _dtmf.send({call_id, digit}); }
+  void on_message(const SipMessage& message) override { _message.send(message); }
 
   void close() {
     engine.reset();
     _registration.close();
     _call.close();
     _dtmf.close();
+    _message.close();
   }
 
  private:
   Channel<Registration> _registration;
   Channel<CallStatus> _call;
   Channel<std::pair<int, char>> _dtmf;
+  Channel<SipMessage> _message;
 
  public:
   std::unique_ptr<Engine> engine;
@@ -458,6 +472,14 @@ napi_value registration(napi_env env, napi_callback_info info) {
   return guarded(env, [&] { return object_of(env, Call(env, info, 0).engine().registration()); });
 }
 
+napi_value set_message_trace(napi_env env, napi_callback_info info) {
+  return guarded(env, [&] {
+    Call call(env, info, 1);
+    call.engine().set_message_trace(call.flag(0));
+    return undefined(env);
+  });
+}
+
 napi_value init(napi_env env, napi_value exports) {
   napi_property_descriptor methods[] = {
       {"start", nullptr, start, nullptr, nullptr, nullptr, napi_default, nullptr},
@@ -475,6 +497,7 @@ napi_value init(napi_env env, napi_value exports) {
       {"call", nullptr, get_call, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"mediaStats", nullptr, media_stats, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"registration", nullptr, registration, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"setMessageTrace", nullptr, set_message_trace, nullptr, nullptr, nullptr, napi_default, nullptr},
   };
   napi_value constructor;
   if (napi_define_class(env, "Engine", NAPI_AUTO_LENGTH, construct, nullptr, sizeof(methods) / sizeof(methods[0]), methods, &constructor) != napi_ok) {

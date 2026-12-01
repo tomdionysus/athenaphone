@@ -11,6 +11,7 @@
 
 #include "engine/websocket.h"
 
+#include <atomic>
 #include <set>
 #include <stdexcept>
 
@@ -116,6 +117,44 @@ struct KeysReady {
   Engine* engine;
   int id;
 };
+
+// The message trace: a PJSIP module beside pjsua's own logger, at the same
+// place in the stack, so it sees each message as sent (printed into its
+// buffer) and as received (before parsing changes anything). One endpoint
+// per process, so one listener at a time.
+std::atomic<Listener*> traced_listener{nullptr};
+
+void trace(bool sent, const pjsip_transport* transport, const char* data, std::size_t length) {
+  Listener* listener = traced_listener.load();
+  if (!listener || !data || !length) return;
+  SipMessage message;
+  message.sent = sent;
+  message.transport = transport && transport->type_name ? transport->type_name : "";
+  message.text.assign(data, length);
+  listener->on_message(message);
+}
+
+pj_bool_t trace_rx(pjsip_rx_data* rdata) {
+  trace(false, rdata->tp_info.transport, rdata->msg_info.msg_buf, static_cast<std::size_t>(rdata->msg_info.len));
+  return PJ_FALSE;
+}
+
+pj_status_t trace_tx(pjsip_tx_data* tdata) {
+  trace(true, tdata->tp_info.transport, tdata->buf.start, static_cast<std::size_t>(tdata->buf.cur - tdata->buf.start));
+  return PJ_SUCCESS;
+}
+
+pjsip_module trace_module = [] {
+  pjsip_module module{};
+  module.id = -1;
+  module.name = pj_str(const_cast<char*>("mod-athenaphone-trace"));
+  module.priority = PJSIP_MOD_PRIORITY_TRANSPORT_LAYER - 1;
+  module.on_rx_request = &trace_rx;
+  module.on_rx_response = &trace_rx;
+  module.on_tx_request = &trace_tx;
+  module.on_tx_response = &trace_tx;
+  return module;
+}();
 
 }  // namespace
 
@@ -428,6 +467,9 @@ Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener),
     }
     _endpoint->libStart();
     websocket::register_transports(pjsua_get_pjsip_endpt());
+    if (pjsip_endpt_register_module(pjsua_get_pjsip_endpt(), &trace_module) != PJ_SUCCESS) {
+      throw std::runtime_error("PJSIP refused the message trace");
+    }
     if (options.null_audio) _endpoint->audDevManager().setNullDev();
     set_codec_order(*_endpoint);
   } catch (const pj::Error& error) {
@@ -437,8 +479,12 @@ Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener),
 
 void Engine::set_log_level(int level) { pj_log_set_level(level); }
 
+void Engine::set_message_trace(bool on) { traced_listener.store(on ? &_listener : nullptr); }
+
 Engine::~Engine() {
+  traced_listener.store(nullptr);
   stop();
+  if (trace_module.id != -1) pjsip_endpt_unregister_module(pjsua_get_pjsip_endpt(), &trace_module);
   _endpoint->libDestroy();
   // The sink may hold what its owner frees next.
   log_sink() = nullptr;

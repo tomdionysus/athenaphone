@@ -40,8 +40,10 @@ import type {
   PjsipCall,
   PjsipDtmf,
   PjsipDtmfMethod,
+  PjsipMessage,
   PjsipRegistration,
 } from './pjsipTypes';
+import { sipTrace } from './SipTrace';
 
 /** What PjsipClient needs of a binding to the engine. */
 export interface PjsipBinding {
@@ -61,12 +63,14 @@ export interface PjsipBinding {
   setMuted(id: number, muted: boolean): Promise<void>;
   sendDtmf(id: number, digits: string, method: PjsipDtmfMethod): Promise<void>;
   setLogLevel(level: number): Promise<void>;
+  setMessageTrace(on: boolean): Promise<void>;
   on(
     event: 'registration',
     listener: (r: PjsipRegistration) => void,
   ): () => void;
   on(event: 'call', listener: (c: PjsipCall) => void): () => void;
   on(event: 'dtmf', listener: (d: PjsipDtmf) => void): () => void;
+  on(event: 'message', listener: (m: PjsipMessage) => void): () => void;
 }
 
 const NOT_YET = 'is not available on the PJSIP engine yet';
@@ -270,14 +274,17 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
   }
 
   /**
-   * The engine's SIP trace, the counterpart of `sipTrace` for JsSIP: every
-   * message in the platform log while on, errors only while off. It carries
-   * digest credentials, so it is on only when asked for.
+   * The engine's SIP trace, kept where the JsSIP engine keeps its own: every
+   * message goes to `sipTrace`, which redacts digest responses before it
+   * stores or logs anything. PJSIP's own log stays below the level that
+   * prints messages (4), since it would print them unredacted; while tracing
+   * it says what the engine is doing (3), otherwise only errors (1).
    */
   setTrace(enabled: boolean): void {
     if (enabled !== this.tracing) {
       this.tracing = enabled;
-      this.run(this.binding.setLogLevel(enabled ? 4 : 1));
+      this.run(this.binding.setMessageTrace(enabled));
+      this.run(this.binding.setLogLevel(enabled ? 3 : 1));
     }
   }
 
@@ -312,6 +319,9 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
       }
     });
     this.binding.on('call', reported => this.onCall(reported));
+    this.binding.on('message', ({ direction, transport, text }) =>
+      sipTrace.recordMessage(direction, transport, text),
+    );
     this.binding.on('dtmf', ({ callId, tone }) => {
       const id = this.byEngineId.get(callId);
       if (id) {

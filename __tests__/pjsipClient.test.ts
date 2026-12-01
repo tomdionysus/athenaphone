@@ -14,6 +14,7 @@
 
 import { PjsipClient, type PjsipBinding } from '../src/sip/PjsipClient';
 import type { PjsipCall } from '../src/sip/pjsipTypes';
+import { sipTrace } from '../src/sip/SipTrace';
 import type { EngineEvents } from '../src/sip/Engine';
 import type { SipAccount } from '../src/types';
 
@@ -35,13 +36,16 @@ function fakeBinding() {
     setMuted: done(),
     sendDtmf: done(),
     setLogLevel: done(),
+    setMessageTrace: done(),
     on: jest.fn((event: string, listener: Listener) => {
       (listeners[event] ??= []).push(listener);
       return () => {};
     }),
   };
-  const emit = (event: 'registration' | 'call' | 'dtmf', payload: unknown) =>
-    listeners[event]?.forEach(listener => listener(payload as never));
+  const emit = (
+    event: 'registration' | 'call' | 'dtmf' | 'message',
+    payload: unknown,
+  ) => listeners[event]?.forEach(listener => listener(payload as never));
   return { binding: binding as typeof binding & PjsipBinding, emit };
 }
 
@@ -162,7 +166,8 @@ describe('PjsipClient registration', () => {
   it('listens to the engine once, however often it starts', async () => {
     const { binding, client } = await started();
     await client.start(account, 'secret');
-    expect(binding.on).toHaveBeenCalledTimes(3);
+    // registration, call, message and dtmf
+    expect(binding.on).toHaveBeenCalledTimes(4);
   });
 
   it('reports a failure to start, and passes it on', async () => {
@@ -588,16 +593,56 @@ describe('PjsipClient stop', () => {
 });
 
 describe('PjsipClient trace', () => {
-  it('logs every SIP message only while on, telling the engine only of changes', async () => {
+  afterEach(() => {
+    sipTrace.setEnabled(false);
+    sipTrace.clear();
+  });
+
+  it('asks the engine for every SIP message only while on, telling it only of changes', async () => {
     const { binding, client } = await started();
     client.setTrace(false);
-    expect(binding.setLogLevel).not.toHaveBeenCalled();
+    expect(binding.setMessageTrace).not.toHaveBeenCalled();
     client.setTrace(true);
     client.setTrace(true);
-    expect(binding.setLogLevel).toHaveBeenCalledTimes(1);
-    expect(binding.setLogLevel).toHaveBeenLastCalledWith(4);
+    expect(binding.setMessageTrace).toHaveBeenCalledTimes(1);
+    expect(binding.setMessageTrace).toHaveBeenLastCalledWith(true);
     client.setTrace(false);
-    expect(binding.setLogLevel).toHaveBeenLastCalledWith(1);
+    expect(binding.setMessageTrace).toHaveBeenLastCalledWith(false);
+  });
+
+  it("never sets PJSIP's own log to the level that prints messages unredacted", async () => {
+    const { binding, client } = await started();
+    client.setTrace(true);
+    client.setTrace(false);
+    for (const [level] of binding.setLogLevel.mock.calls) {
+      expect(level).toBeLessThan(4);
+    }
+  });
+
+  it("keeps the engine's messages in the app's trace, digest responses redacted", async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    sipTrace.setEnabled(true);
+    sipTrace.clear();
+    const { emit } = await started();
+    emit('message', {
+      direction: 'sent',
+      transport: 'WSS',
+      text:
+        'REGISTER sip:example.com SIP/2.0\r\nCall-ID: abc\r\nCSeq: 2 REGISTER\r\n' +
+        'Authorization: Digest username="1001", response="0123456789abcdef"\r\n\r\n',
+    });
+    emit('message', {
+      direction: 'received',
+      transport: 'WSS',
+      text: 'SIP/2.0 200 OK\r\nCall-ID: abc\r\nCSeq: 2 REGISTER\r\n\r\n',
+    });
+    const entries = sipTrace.all();
+    expect(entries.map(e => [e.direction, e.transport, e.summary])).toEqual([
+      ['sent', 'WSS', 'REGISTER sip:example.com SIP/2.0'],
+      ['received', 'WSS', 'SIP/2.0 200 OK'],
+    ]);
+    expect(entries[0].raw).not.toContain('0123456789abcdef');
+    expect(entries[0].callId).toBe('abc');
   });
 });
 

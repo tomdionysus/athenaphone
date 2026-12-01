@@ -19,6 +19,13 @@ export interface PjsipRegistration {
   retryAfter?: number;
 }
 
+/** One SIP message as the engine sent or received it, while traced. */
+export interface PjsipMessage {
+  direction: 'sent' | 'received';
+  transport: string;
+  text: string;
+}
+
 export interface PjsipCall {
   id: number;
   direction: 'outbound' | 'inbound';

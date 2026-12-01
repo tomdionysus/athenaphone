@@ -24,6 +24,7 @@ import type {
   PjsipDtmf,
   PjsipDtmfMethod,
   PjsipMediaStats,
+  PjsipMessage,
   PjsipRegistration,
 } from '../../src/sip/pjsipTypes';
 
@@ -49,12 +50,14 @@ export interface PjsipEngine {
   call(id: number): PjsipCall | undefined;
   mediaStats(id: number): PjsipMediaStats;
   registration(): PjsipRegistration;
+  setMessageTrace(on: boolean): void;
 }
 
 export interface PjsipListener {
   onRegistration(registration: PjsipRegistration): void;
   onCall(call: PjsipCall): void;
   onDtmf(dtmf: PjsipDtmf): void;
+  onMessage?(message: PjsipMessage): void;
 }
 
 type EngineConstructor = new (
@@ -108,13 +111,15 @@ export function recordingEngine(Engine: EngineConstructor) {
   const registrations: PjsipRegistration[] = [];
   const calls: PjsipCall[] = [];
   const dtmf: { callId: number; tone: string }[] = [];
+  const messages: PjsipMessage[] = [];
   const engine = new Engine(
     {
       onRegistration: r => registrations.push(r),
       onCall: c => calls.push(c),
       onDtmf: d => dtmf.push(d),
+      onMessage: m => messages.push(m),
     },
     { logLevel: Number(process.env.ENGINE_TEST_LOG ?? 0), nullAudio: true },
   );
-  return { engine, registrations, calls, dtmf };
+  return { engine, registrations, calls, dtmf, messages };
 }

@@ -127,6 +127,9 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
   /** 4 logs every SIP message to logcat (AthenaPhoneSip); 1 only errors. */
   @ReactMethod fun setLogLevel(level: Int, promise: Promise) = run(promise) { engine.nativeSetLogLevel(level); null }
 
+  /** Every SIP message as a "message" event, for the app's trace, or none. */
+  @ReactMethod fun setMessageTrace(on: Boolean, promise: Promise) = run(promise) { engine.nativeSetMessageTrace(on); null }
+
   // The event emitter contract for NativeEventEmitter.
   @ReactMethod fun addListener(@Suppress("UNUSED_PARAMETER") event: String) = Unit
 

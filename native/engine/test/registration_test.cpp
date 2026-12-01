@@ -195,6 +195,46 @@ TEST(RegistrationLog, CarriesSipMessagesToTheSinkOnlyAtLevelFour) {
   }
 }
 
+// The message trace hands the listener each message as it went on or came
+// off the wire, with its transport, and only while it is on.
+class Traced : public Recorder {
+ public:
+  void on_message(const SipMessage& message) override {
+    std::lock_guard lock(_mutex);
+    _messages.push_back(message);
+  }
+  std::vector<SipMessage> messages() {
+    std::lock_guard lock(_mutex);
+    return _messages;
+  }
+
+ private:
+  std::mutex _mutex;
+  std::vector<SipMessage> _messages;
+};
+
+TEST(RegistrationTrace, HandsOverEachMessageWithItsTransportOnlyWhileOn) {
+  if (!fixture::reachable()) GTEST_SKIP() << "the Asterisk fixture is not reachable at " << fixture::server();
+  Traced traced;
+  Engine engine(traced, {fixture::log_level(), true, {}});
+
+  engine.start(fixture::account(Transport::tcp), "athenaphone");
+  ASSERT_TRUE(traced.wait_for(State::registered));
+  EXPECT_TRUE(traced.messages().empty()) << "traced while off";
+  engine.stop();
+
+  engine.set_message_trace(true);
+  traced.clear();
+  engine.start(fixture::account(Transport::tcp), "athenaphone");
+  ASSERT_TRUE(traced.wait_for(State::registered));
+  engine.set_message_trace(false);
+  auto messages = traced.messages();
+  auto is = [](const SipMessage& m, bool sent, const char* start) { return m.sent == sent && m.text.rfind(start, 0) == 0 && m.transport == "TCP"; };
+  EXPECT_TRUE(std::any_of(messages.begin(), messages.end(), [&](const SipMessage& m) { return is(m, true, "REGISTER sip:"); }));
+  EXPECT_TRUE(std::any_of(messages.begin(), messages.end(), [&](const SipMessage& m) { return is(m, false, "SIP/2.0 200 OK"); }));
+  for (const SipMessage& m : messages) EXPECT_NE(m.text.find("\r\n\r\n"), std::string::npos) << "a message cut short";
+}
+
 // A registrar on loopback that answers every REGISTER with one final
 // response, copying the headers RFC 3261 8.2.6.2 has a response copy.
 class FakeRegistrar {

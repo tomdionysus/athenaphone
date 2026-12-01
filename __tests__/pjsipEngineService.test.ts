@@ -36,6 +36,7 @@ function native() {
     sendDtmf: done(),
     call: jest.fn().mockResolvedValue(null),
     setLogLevel: done(),
+    setMessageTrace: done(),
     addListener: jest.fn(),
     removeListeners: jest.fn(),
   };
@@ -100,6 +101,8 @@ describe('PjsipEngine on Android', () => {
     await expect(engine.setMuted(7, false)).resolves.toBeUndefined();
     await expect(engine.setLogLevel(4)).resolves.toBeUndefined();
     expect(module.setLogLevel).toHaveBeenCalledWith(4);
+    await expect(engine.setMessageTrace(true)).resolves.toBeUndefined();
+    expect(module.setMessageTrace).toHaveBeenCalledWith(true);
     expect(module.stop).toHaveBeenCalled();
     expect(module.unregister).toHaveBeenCalled();
     expect(module.answer).toHaveBeenCalledWith(7);
@@ -152,17 +155,28 @@ describe('PjsipEngine on Android', () => {
     const stop = engine.on('registration', r => registrations.push(r));
     engine.on('call', c => calls.push(c));
     engine.on('dtmf', d => tones.push(d.tone));
+    const messages: string[] = [];
+    engine.on('message', m => messages.push(m.text));
 
     const registered = { state: 'registered', statusCode: 200, reason: 'OK' };
     emit('PjsipEngine:registration', JSON.stringify(registered));
     emit('PjsipEngine:call', JSON.stringify(call));
     emit('PjsipEngine:dtmf', JSON.stringify({ callId: 7, tone: '5' }));
+    emit(
+      'PjsipEngine:message',
+      JSON.stringify({
+        direction: 'sent',
+        transport: 'TLS',
+        text: 'OPTIONS sip:a SIP/2.0\r\n\r\n',
+      }),
+    );
     stop();
     emit('PjsipEngine:registration', JSON.stringify(registered));
 
     expect(registrations).toEqual([registered]);
     expect(calls).toEqual([call]);
     expect(tones).toEqual(['5']);
+    expect(messages).toEqual(['OPTIONS sip:a SIP/2.0\r\n\r\n']);
   });
 });
 

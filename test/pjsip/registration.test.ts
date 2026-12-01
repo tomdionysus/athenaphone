@@ -114,6 +114,37 @@ describe('registration through the PJSIP engine', () => {
     },
   );
 
+  maybeIt(
+    'hands over each SIP message with its transport while traced',
+    async () => {
+      recorded.messages.length = 0;
+      recorded.engine.setMessageTrace(true);
+      recorded.engine.start(
+        { ...account('ws'), websocketUri: `ws://${FIXTURE_HOST}:8088/ws` },
+        FIXTURE_PASSWORD,
+        null,
+      );
+      await waitFor(() => reached('registered'), 'ws registration', 15_000);
+      recorded.engine.setMessageTrace(false);
+      await waitFor(
+        () =>
+          recorded.messages.some(
+            m => m.direction === 'received' && m.text.startsWith('SIP/2.0 200'),
+          ),
+        'the 200 in the trace',
+      );
+      expect(recorded.messages).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            direction: 'sent',
+            transport: 'WS',
+            text: expect.stringMatching(/^REGISTER sip:/),
+          }),
+        ]),
+      );
+    },
+  );
+
   maybeIt('reports a wrong password as a 401 failure', async () => {
     recorded.engine.start(account('tcp'), 'wrong-password', null);
     await waitFor(() => reached('failed'), 'failure', 15_000);

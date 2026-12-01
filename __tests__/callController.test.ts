@@ -110,6 +110,7 @@ jest.mock('../src/services/PjsipEngine', () => ({
     start: jest.fn().mockResolvedValue(undefined),
     stop: jest.fn().mockResolvedValue(undefined),
     setLogLevel: jest.fn().mockResolvedValue(undefined),
+    setMessageTrace: jest.fn().mockResolvedValue(undefined),
     on: jest.fn(() => () => {}),
   },
 }));
@@ -284,17 +285,17 @@ describe('starting up', () => {
     pjsip.available.mockReturnValue(true);
 
     await start({ pjsipEngine: true, verboseSipLogging: true });
-    expect(pjsip.setLogLevel).toHaveBeenLastCalledWith(4);
+    expect(pjsip.setMessageTrace).toHaveBeenLastCalledWith(true);
 
     await useSettingsStore.getState().set('verboseSipLogging', false);
-    expect(pjsip.setLogLevel).toHaveBeenLastCalledWith(1);
+    expect(pjsip.setMessageTrace).toHaveBeenLastCalledWith(false);
     // Another setting changing leaves the trace alone.
     await useSettingsStore.getState().set('autoAnswer', true);
-    expect(pjsip.setLogLevel).toHaveBeenCalledTimes(2);
+    expect(pjsip.setMessageTrace).toHaveBeenCalledTimes(2);
 
     CallController.dispose();
     await useSettingsStore.getState().set('verboseSipLogging', true);
-    expect(pjsip.setLogLevel).toHaveBeenCalledTimes(2);
+    expect(pjsip.setMessageTrace).toHaveBeenCalledTimes(2);
   });
 
   it('stays on JsSIP when the PJSIP engine is asked for but missing', async () => {

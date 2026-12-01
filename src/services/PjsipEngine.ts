@@ -12,6 +12,7 @@ import type {
   PjsipCall,
   PjsipDtmf,
   PjsipDtmfMethod,
+  PjsipMessage,
   PjsipRegistration,
 } from '../sip/pjsipTypes';
 
@@ -33,6 +34,7 @@ interface NativePjsipEngine {
   sendDtmf(id: number, digits: string, method: PjsipDtmfMethod): Promise<null>;
   call(id: number): Promise<string | null>;
   setLogLevel(level: number): Promise<null>;
+  setMessageTrace(on: boolean): Promise<null>;
   addListener(event: string): void;
   removeListeners(count: number): void;
 }
@@ -41,6 +43,7 @@ interface Events {
   registration: PjsipRegistration;
   call: PjsipCall;
   dtmf: PjsipDtmf;
+  message: PjsipMessage;
 }
 
 const native: NativePjsipEngine | undefined =
@@ -121,6 +124,11 @@ export const PjsipEngine = {
   setLogLevel: (level: number) =>
     engine()
       .setLogLevel(level)
+      .then(() => undefined),
+  /** Every SIP message as a `message` event while on. */
+  setMessageTrace: (on: boolean) =>
+    engine()
+      .setMessageTrace(on)
       .then(() => undefined),
   /** A call's state now, or undefined once the engine has let it go. */
   async call(id: number): Promise<PjsipCall | undefined> {

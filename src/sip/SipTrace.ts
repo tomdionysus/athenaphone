@@ -221,6 +221,18 @@ class SipTrace {
     return () => clearInterval(timer);
   }
 
+  /**
+   * A message the PJSIP engine sent or received, recorded as a socket's
+   * would be: redacted, kept and logged while the trace is on.
+   */
+  recordMessage(
+    direction: SipTraceDirection,
+    transport: string,
+    raw: string,
+  ): void {
+    this.record(direction, transport, raw);
+  }
+
   private record(
     direction: SipTraceDirection,
     transport: string,

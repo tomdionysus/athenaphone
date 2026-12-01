@@ -17,6 +17,7 @@
 #include <pthread.h>
 
 #include <memory>
+#include <cstdio>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -38,6 +39,65 @@ std::string escaped(const std::string& text) {
     if (c == '"' || c == '\\') out += '\\';
     if (static_cast<unsigned char>(c) < 0x20) continue;
     out += c;
+  }
+  return out;
+}
+
+// Any text as a JSON string body in plain ASCII: controls (CR and LF
+// included) and everything past ASCII as \u escapes, decoded from UTF-8, with
+// U+FFFD for bytes that are not UTF-8. NewStringUTF takes it whatever the
+// message held.
+std::string json_text(const std::string& text) {
+  std::string out;
+  char buffer[8];
+  auto unit = [&](unsigned value) {
+    std::snprintf(buffer, sizeof(buffer), "\\u%04x", value);
+    out += buffer;
+  };
+  for (std::size_t i = 0; i < text.size();) {
+    auto c = static_cast<unsigned char>(text[i]);
+    if (c < 0x80) {
+      if (c == '"' || c == '\\') {
+        out += '\\';
+        out += static_cast<char>(c);
+      } else if (c == '\n') {
+        out += "\\n";
+      } else if (c == '\r') {
+        out += "\\r";
+      } else if (c < 0x20 || c == 0x7f) {
+        unit(c);
+      } else {
+        out += static_cast<char>(c);
+      }
+      ++i;
+      continue;
+    }
+    std::size_t extra = c >= 0xF0 && c <= 0xF4 ? 3 : c >= 0xE0 ? 2 : c >= 0xC2 && c <= 0xDF ? 1 : 0;
+    unsigned code = extra == 3 ? c & 0x07 : extra == 2 ? c & 0x0F : c & 0x1F;
+    bool valid = extra > 0;
+    for (std::size_t k = 1; valid && k <= extra; ++k) {
+      if (i + k >= text.size()) {
+        valid = false;
+        break;
+      }
+      auto next = static_cast<unsigned char>(text[i + k]);
+      if ((next & 0xC0) != 0x80) valid = false;
+      code = (code << 6) | (next & 0x3F);
+    }
+    if (valid && ((extra == 2 && code < 0x800) || (extra == 3 && (code < 0x10000 || code > 0x10FFFF)) || (code >= 0xD800 && code <= 0xDFFF))) valid = false;
+    if (!valid) {
+      unit(0xFFFD);
+      ++i;
+      continue;
+    }
+    if (code >= 0x10000) {
+      code -= 0x10000;
+      unit(0xD800 + (code >> 10));
+      unit(0xDC00 + (code & 0x3FF));
+    } else {
+      unit(code);
+    }
+    i += extra + 1;
   }
   return out;
 }
@@ -134,6 +194,10 @@ class Bridge : public Listener {
   void on_dtmf(int call_id, char digit) override {
     emit("dtmf", R"({"callId":)" + std::to_string(call_id) + R"(,"tone":")" + escaped(std::string(1, digit)) + "\"}");
   }
+  void on_message(const SipMessage& message) override {
+    emit("message", std::string(R"({"direction":")") + (message.sent ? "sent" : "received") + R"(","transport":")" + json_text(message.transport) +
+                        R"(","text":")" + json_text(message.text) + "\"}");
+  }
 
   std::unique_ptr<Engine> engine;
 
@@ -226,6 +290,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_native
 
 extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeSetLogLevel(JNIEnv* env, jobject, jint level) {
   with_engine(env, [&](Engine& engine) { engine.set_log_level(level); });
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeSetMessageTrace(JNIEnv* env, jobject, jboolean on) {
+  with_engine(env, [&](Engine& engine) { engine.set_message_trace(on == JNI_TRUE); });
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeStart(JNIEnv* env, jobject, jstring username, jstring domain,

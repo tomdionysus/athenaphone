@@ -63,6 +63,13 @@ struct MediaStats {
   std::string published_address;  // what our SDP tells the far end: host:port
 };
 
+// One SIP message as it went on or came off the wire, for the app's trace.
+struct SipMessage {
+  bool sent = false;
+  std::string transport;  // "UDP", "TCP", "TLS", "WS", "WSS"
+  std::string text;       // the whole message, unredacted
+};
+
 class Listener {
  public:
   virtual ~Listener() = default;
@@ -71,6 +78,9 @@ class Listener {
   virtual void on_call(const CallStatus&) {}
   // A DTMF digit received on a call, by RFC 4733 or SIP INFO.
   virtual void on_dtmf(int /*call_id*/, char /*digit*/) {}
+  // Every SIP message sent or received, while the message trace is on. It
+  // carries digest credentials; the app redacts what it keeps.
+  virtual void on_message(const SipMessage&) {}
 };
 
 // automatic: RFC 4733 when the call negotiated telephone-event, SIP INFO
@@ -127,6 +137,10 @@ class Engine {
 
   // Change how much PJSIP logs, from now on: 4 carries every SIP message.
   void set_log_level(int level);
+
+  // Hand every SIP message to the listener's on_message, or stop. Off when
+  // the engine starts.
+  void set_message_trace(bool on);
 
  private:
   class Account;

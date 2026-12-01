@@ -25,6 +25,7 @@ class PjsipEngine(private val sink: (event: String, json: String) -> Unit) {
   external fun nativeCreate(logLevel: Int)
   external fun nativeDestroy()
   external fun nativeSetLogLevel(level: Int)
+  external fun nativeSetMessageTrace(on: Boolean)
   external fun nativeStart(
     username: String,
     domain: String,
