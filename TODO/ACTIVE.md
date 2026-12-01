@@ -28,8 +28,12 @@ PJSIP (section 1). None of it has been on a phone yet.
 [`pjsip-engine.md`](pjsip-engine.md). Steps 1 and 2 are done: PJSIP builds for
 Android, macOS and Linux (`tools/build-pjsip.sh`), and `native/tools/engine_probe.cpp`
 proved plain RTP (Asterisk, and a commodity provider), DTLS-SRTP (Asterisk,
-and through AthenaSIP over TLS); the app drives an `Engine` interface. Next:
-step 3, the C++ engine core, registration first.
+and through AthenaSIP over TLS); the app drives an `Engine` interface. Step 3 has begun: `native/engine/` registers over UDP, TCP and verified TLS
+(`engine_tests`, 23 of 23 against the Asterisk fixture). Next in step 3: calls
+in the engine core, then the Node binding so `test:integration` runs on
+PJSIP, then the JNI module. Open: how the engine trusts the system roots
+plus ISRG Root X2 on Android, where OpenSSL cannot read the platform store
+as a file.
 The develop build is on a test phone and registers over TLS.
 
 ## Principles

@@ -23,6 +23,26 @@ locally: `tools/ci.sh check`, `tools/ci.sh test`.
 
 The suites below need live servers and are run by hand.
 
+## The native engine: `engine_tests`
+
+The PJSIP engine in `native/` has its own GoogleTest binary. It needs PJSIP
+built for the host first (`tools/build-pjsip.sh host`, about ten minutes),
+and GoogleTest installed (MacPorts or Debian's `libgtest-dev`):
+
+```bash
+tools/build-pjsip.sh host
+cmake -S native -B build/native -DENGINE_BUILD_TESTING=ON
+cmake --build build/native -j4
+build/native/engine_tests
+```
+
+The account tests need nothing else. The registration tests use the Asterisk
+fixture below and skip when it is not running; `ENGINE_TEST_SERVER` names its
+address (default 127.0.0.1) and `ENGINE_TEST_CA` its CA (default
+`test/asterisk/tls/ca.crt`). `build/native/engine-probe` registers one account
+and places or answers one call against any server, printing the SDP, the
+codec and the RTP packet counts.
+
 ## The SIP stack against live servers
 
 Both suites run the app's own SIP stack from Node: the shipping `SipClient`,
