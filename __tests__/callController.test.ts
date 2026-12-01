@@ -768,9 +768,28 @@ describe('a call that ends', () => {
     expect(useCallStore.getState().concluded).toBeUndefined();
   });
 
-  it.todo(
-    'keeps ringing for a second inbound call when another call ends - currently handleEnded stops the ringtone unconditionally, silencing the call still waiting',
-  );
+  it('keeps ringing for a second inbound call when another call ends', () => {
+    const first = makeCall({ id: 'call-0', state: 'active', answeredAt: 1 });
+    const waiting = makeCall({ id: 'call-2' });
+    arrive(first);
+    arrive(waiting);
+
+    end({ ...first, state: 'ended', endedAt: 2, endReason: 'remote-hangup' });
+
+    expect(audio.stopRingtone).not.toHaveBeenCalled();
+    expect(audio.stop).not.toHaveBeenCalled();
+  });
+
+  it('stops the ringtone once the last ringing call ends, even with another call up', () => {
+    const first = makeCall({ id: 'call-0', state: 'active', answeredAt: 1 });
+    const waiting = makeCall({ id: 'call-2' });
+    arrive(first);
+    arrive(waiting);
+
+    end({ ...waiting, state: 'failed', endedAt: 2, endReason: 'cancelled' });
+
+    expect(audio.stopRingtone).toHaveBeenCalled();
+  });
 });
 
 describe('in-call controls', () => {

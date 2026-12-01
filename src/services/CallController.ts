@@ -337,11 +337,16 @@ class CallControllerImpl {
   private handleEnded(call: Call): void {
     // A call that ends while still ringing - cancelled by the caller, or
     // timed out unanswered - never passes through answerCall or rejectCall,
-    // so this is the only place that stops the ringtone for it.
-    AudioService.stopRingtone();
-
+    // so this is the only place that stops the ringtone for it. A second
+    // inbound call still ringing keeps its ringtone (law 2).
     const store = useCallStore.getState();
     store.removeCall(call.id);
+    const stillRinging = useCallStore
+      .getState()
+      .calls.some(c => c.direction === 'inbound' && c.state === 'ringing');
+    if (!stillRinging) {
+      AudioService.stopRingtone();
+    }
     void useHistoryStore.getState().recordCall(call);
     // Keep the outcome up when it was not the user's doing and nothing else
     // is on screen; a second leg still in progress takes precedence.
