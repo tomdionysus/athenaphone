@@ -17,8 +17,12 @@ registers over TLS to a node with a Let's Encrypt ECDSA chain (REGISTER,
 401, REGISTER, 200 in the trace). Still to check on the phone: a call each
 way, and hold.
 
-Next: the engine swap, section 1. Check the items under "Waits on the
-maintainer" first.
+Unit coverage went from 39% to 99.7% of lines (floor enforced in
+`jest.config.js`); the tests found 21 places where the code disagreed with
+the RFCs or the design, being fixed on `develop`.
+
+**No release until PJSIP replaces JsSIP.** Next: the engine swap, section 1.
+Check the items under "Waits on the maintainer" first.
 
 ## Principles
 
@@ -49,6 +53,8 @@ Not reopened without asking the maintainer.
 - A missing `Content-Length` on a stream is read as an empty body.
 - Tags are `x.y.z`, annotated, no `v`, cut from `main`; the tag,
   `package.json` and the Android `versionName` are one number.
+- No release until the PJSIP engine replaces JsSIP: the transport gaps
+  below are not shipped again.
 
 ## Waits on the maintainer
 
@@ -96,6 +102,18 @@ flow recovery (RFC 5626 4.4, 4.5); no DNS SRV or NAPTR (RFC 3263) or
 failover; no switch to TCP for large messages; OPTIONS answered with no
 capabilities; one registration at a time; codec ordering; digest edge cases.
 Check each once the engine is in.
+
+Four of these have `it.todo` tests waiting in the unit suite; turn each into
+a passing test on PJSIP:
+
+- the outbound proxy address is used for the route (RFC 3261 8.1.2), not
+  only as a flag (`sipClientRegistration.test.ts`);
+- CRLF keep-alives at the account's interval (RFC 5626 4.4.1)
+  (`sipClientRegistration.test.ts`);
+- a request over 1300 bytes moves to TCP (RFC 3261 18.1.1)
+  (`udpTransport.test.ts`);
+- after a successful transfer the phone leaves the call with BYE
+  (`sipClientInCall.test.ts`).
 
 ## 2. Keep up with AthenaSIP
 
