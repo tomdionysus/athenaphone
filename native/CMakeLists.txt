@@ -6,7 +6,8 @@
 #
 # The native SIP engine on PJSIP (TODO/pjsip-engine.md). PJSIP, OpenSSL and
 # Opus come from tools/build-pjsip.sh; point PJSIP_PREFIX at its output.
-cmake_minimum_required(VERSION 3.24)
+# 3.22 is the Android SDK's CMake, which Gradle uses for android/engine.
+cmake_minimum_required(VERSION 3.22)
 project(athenaphone_engine VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -19,12 +20,19 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 option(ENGINE_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-set(PJSIP_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/../build/pjsip/host" CACHE PATH "Where tools/build-pjsip.sh installed PJSIP")
+if(ANDROID)
+  set(PJSIP_DEFAULT_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/../build/pjsip/android-${ANDROID_ABI}")
+else()
+  set(PJSIP_DEFAULT_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/../build/pjsip/host")
+endif()
+set(PJSIP_PREFIX "${PJSIP_DEFAULT_PREFIX}" CACHE PATH "Where tools/build-pjsip.sh installed PJSIP")
 
 find_package(Threads REQUIRED)
-find_package(PkgConfig REQUIRED)
-set(ENV{PKG_CONFIG_PATH} "${PJSIP_PREFIX}/lib/pkgconfig")
-pkg_check_modules(PJSIP REQUIRED IMPORTED_TARGET libpjproject)
+if(NOT ANDROID)
+  find_package(PkgConfig REQUIRED)
+  set(ENV{PKG_CONFIG_PATH} "${PJSIP_PREFIX}/lib/pkgconfig")
+  pkg_check_modules(PJSIP REQUIRED IMPORTED_TARGET libpjproject)
+endif()
 
 add_library(engine_warnings INTERFACE)
 target_compile_options(engine_warnings INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
@@ -40,10 +48,22 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # too. The static flags carry them, the imported target does not, and OpenSSL
 # and Opus live in their own prefix beside PJSIP's (tools/build-pjsip.sh).
 add_library(engine_pjsip INTERFACE)
-target_include_directories(engine_pjsip INTERFACE ${PJSIP_INCLUDE_DIRS})
-target_compile_options(engine_pjsip INTERFACE ${PJSIP_CFLAGS_OTHER})
-target_link_directories(engine_pjsip INTERFACE ${PJSIP_STATIC_LIBRARY_DIRS} "${PJSIP_PREFIX}/deps/lib")
-target_link_libraries(engine_pjsip INTERFACE ${PJSIP_STATIC_LIBRARIES} Threads::Threads)
+if(ANDROID)
+  # Under Gradle there may be no pkg-config: name what it would have given.
+  # A linker group spares getting the static libraries' order right.
+  file(GLOB PJSIP_ANDROID_LIBRARIES "${PJSIP_PREFIX}/lib/*.a" "${PJSIP_PREFIX}/deps/lib/*.a")
+  if(NOT PJSIP_ANDROID_LIBRARIES)
+    message(FATAL_ERROR "No PJSIP under ${PJSIP_PREFIX}: run tools/build-pjsip.sh android ${ANDROID_ABI}")
+  endif()
+  target_include_directories(engine_pjsip INTERFACE "${PJSIP_PREFIX}/include" "${PJSIP_PREFIX}/deps/include")
+  target_compile_definitions(engine_pjsip INTERFACE PJ_AUTOCONF=1 PJ_IS_BIG_ENDIAN=0 PJ_IS_LITTLE_ENDIAN=1)
+  target_link_libraries(engine_pjsip INTERFACE "-Wl,--start-group" ${PJSIP_ANDROID_LIBRARIES} "-Wl,--end-group" OpenSLES mediandk EGL GLESv2 log android m)
+else()
+  target_include_directories(engine_pjsip INTERFACE ${PJSIP_INCLUDE_DIRS})
+  target_compile_options(engine_pjsip INTERFACE ${PJSIP_CFLAGS_OTHER})
+  target_link_directories(engine_pjsip INTERFACE ${PJSIP_STATIC_LIBRARY_DIRS} "${PJSIP_PREFIX}/deps/lib")
+  target_link_libraries(engine_pjsip INTERFACE ${PJSIP_STATIC_LIBRARIES} Threads::Threads)
+endif()
 if(APPLE)
   target_link_libraries(engine_pjsip INTERFACE "-framework AppKit" "-framework Foundation" "-framework Security" "-framework CoreAudio"
                                                "-framework AudioToolbox")
@@ -53,6 +73,13 @@ endif()
 add_library(engine engine/account.cpp engine/engine.cpp)
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(engine PUBLIC engine_pjsip PRIVATE engine_warnings)
+
+if(ANDROID)
+  # libathenaphone_engine.so, loaded by com.athenaphone.engine.PjsipEngine.
+  add_library(athenaphone_engine SHARED android/engine_jni.cpp)
+  target_link_libraries(athenaphone_engine PRIVATE engine engine_warnings)
+  return()
+endif()
 
 # engine-probe: registers and places one call, for settling what PJSIP does
 # against a server before the engine depends on it.

@@ -18,43 +18,16 @@ import path from 'node:path';
  * ENGINE_NODE names another build of it.
  */
 
-export interface PjsipRegistration {
-  state: 'unregistered' | 'registering' | 'registered' | 'failed';
-  statusCode: number;
-  reason: string;
-}
+import type {
+  PjsipAccountSettings,
+  PjsipCall,
+  PjsipDtmf,
+  PjsipDtmfMethod,
+  PjsipMediaStats,
+  PjsipRegistration,
+} from '../../src/sip/pjsipTypes';
 
-export interface PjsipCall {
-  id: number;
-  direction: 'outbound' | 'inbound';
-  state: 'calling' | 'early' | 'ringing' | 'answering' | 'active' | 'ended';
-  remote: string;
-  statusCode: number;
-  reason: string;
-  localHold: boolean;
-  remoteHold: boolean;
-  muted: boolean;
-  endedLocally: boolean;
-  encrypted: boolean;
-}
-
-export interface PjsipMediaStats {
-  packetsSent: number;
-  packetsReceived: number;
-  codec: string;
-  publishedAddress: string;
-}
-
-export interface PjsipAccountSettings {
-  username: string;
-  domain: string;
-  transport: 'udp' | 'tcp' | 'tls' | 'ws' | 'wss';
-  server?: string;
-  port?: number;
-  registerExpires?: number;
-  mediaEncryption?: 'required' | 'preferred' | 'off';
-  iceServers?: { urls: string; username?: string; credential?: string }[];
-}
+export type { PjsipAccountSettings };
 
 export interface PjsipEngine {
   start(
@@ -72,11 +45,7 @@ export interface PjsipEngine {
   hangupAll(): void;
   setHold(id: number, held: boolean): void;
   setMuted(id: number, muted: boolean): void;
-  sendDtmf(
-    id: number,
-    digits: string,
-    method?: 'automatic' | 'rfc4733' | 'info',
-  ): void;
+  sendDtmf(id: number, digits: string, method?: PjsipDtmfMethod): void;
   call(id: number): PjsipCall | undefined;
   mediaStats(id: number): PjsipMediaStats;
   registration(): PjsipRegistration;
@@ -85,7 +54,7 @@ export interface PjsipEngine {
 export interface PjsipListener {
   onRegistration(registration: PjsipRegistration): void;
   onCall(call: PjsipCall): void;
-  onDtmf(dtmf: { callId: number; tone: string }): void;
+  onDtmf(dtmf: PjsipDtmf): void;
 }
 
 type EngineConstructor = new (

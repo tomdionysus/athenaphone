@@ -1,0 +1,119 @@
+//
+// AthenaPhone - Open Source SIP Softphone
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+package com.athenaphone
+
+import com.athenaphone.engine.PjsipEngine
+import com.facebook.react.ReactPackage
+import com.facebook.react.bridge.NativeModule
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.modules.core.DeviceEventManagerModule
+import com.facebook.react.uimanager.ViewManager
+
+/**
+ * The PJSIP engine for JavaScript (src/sip/PjsipEngine.ts). Events go out as
+ * "PjsipEngine:<event>" with the engine's JSON as their payload; methods
+ * resolve once the engine has taken them, or reject with its reason.
+ */
+class PjsipEngineModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
+
+  // Lazy: the native library is built for arm64-v8a only so far, and loading
+  // it on another ABI throws UnsatisfiedLinkError, which must reach the
+  // caller as a rejection rather than stop the app.
+  private val engine by lazy {
+    PjsipEngine { event, json ->
+      if (context.hasActiveReactInstance()) {
+        context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("PjsipEngine:$event", json)
+      }
+    }
+  }
+  private var created = false
+
+  override fun getName() = "PjsipEngine"
+
+  private fun run(promise: Promise, body: () -> Any?) {
+    try {
+      if (!created) {
+        engine.create(1)
+        created = true
+      }
+      promise.resolve(body())
+    } catch (error: Exception) {
+      promise.reject("E_PJSIP", error.message, error)
+    } catch (error: LinkageError) {
+      promise.reject("E_PJSIP_UNAVAILABLE", error.message, error)
+    }
+  }
+
+  @ReactMethod
+  fun start(settings: ReadableMap, password: String, caPem: String?, promise: Promise) = run(promise) {
+    val iceServers = settings.getArray("iceServers")?.toArrayList()?.mapNotNull { server ->
+      (server as? Map<*, *>)?.let { "${it["urls"] ?: ""}\n${it["username"] ?: ""}\n${it["credential"] ?: ""}" }
+    } ?: emptyList()
+    engine.nativeStart(
+      settings.getString("username") ?: "",
+      settings.getString("domain") ?: "",
+      settings.getString("authorizationUser"),
+      settings.getString("displayName"),
+      settings.getString("transport") ?: "udp",
+      settings.getString("server"),
+      if (settings.hasKey("port") && !settings.isNull("port")) settings.getInt("port") else 0,
+      settings.getString("outboundProxy"),
+      if (settings.hasKey("registerExpires")) settings.getInt("registerExpires") else 300,
+      if (settings.hasKey("keepAliveInterval")) settings.getInt("keepAliveInterval") else 0,
+      settings.getString("mediaEncryption") ?: "preferred",
+      iceServers.toTypedArray(),
+      password,
+      caPem,
+    )
+    null
+  }
+
+  @ReactMethod fun stop(promise: Promise) = run(promise) { engine.nativeStop(); null }
+
+  @ReactMethod fun unregister(promise: Promise) = run(promise) { engine.nativeUnregister(); null }
+
+  @ReactMethod fun placeCall(target: String, promise: Promise) = run(promise) { engine.nativePlaceCall(target) }
+
+  @ReactMethod fun answer(id: Int, promise: Promise) = run(promise) { engine.nativeAnswer(id); null }
+
+  @ReactMethod fun reject(id: Int, statusCode: Int, promise: Promise) = run(promise) { engine.nativeReject(id, statusCode); null }
+
+  @ReactMethod fun hangup(id: Int, promise: Promise) = run(promise) { engine.nativeHangup(id); null }
+
+  @ReactMethod fun hangupAll(promise: Promise) = run(promise) { engine.nativeHangupAll(); null }
+
+  @ReactMethod fun setHold(id: Int, held: Boolean, promise: Promise) = run(promise) { engine.nativeSetHold(id, held); null }
+
+  @ReactMethod fun setMuted(id: Int, muted: Boolean, promise: Promise) = run(promise) { engine.nativeSetMuted(id, muted); null }
+
+  @ReactMethod
+  fun sendDtmf(id: Int, digits: String, method: String, promise: Promise) = run(promise) { engine.nativeSendDtmf(id, digits, method); null }
+
+  @ReactMethod fun call(id: Int, promise: Promise) = run(promise) { engine.nativeCall(id) }
+
+  // The event emitter contract for NativeEventEmitter.
+  @ReactMethod fun addListener(@Suppress("UNUSED_PARAMETER") event: String) = Unit
+
+  @ReactMethod fun removeListeners(@Suppress("UNUSED_PARAMETER") count: Int) = Unit
+
+  override fun invalidate() {
+    if (created) engine.destroy()
+    created = false
+    super.invalidate()
+  }
+}
+
+class PjsipEnginePackage : ReactPackage {
+  override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> = listOf(PjsipEngineModule(reactContext))
+
+  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
+}

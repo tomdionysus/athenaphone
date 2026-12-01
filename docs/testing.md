@@ -17,9 +17,11 @@ Every push to `develop` or `main`, and every pull request, runs
 - `check`: the header block on every source file, Prettier, ESLint and the
   typecheck;
 - `test`: the unit tests with coverage, uploaded to Codecov;
+- `android`: a release APK for arm64-v8a, with the PJSIP engine, building
+  PJSIP for it first unless the cached build is there;
 
 plus CodeQL for JavaScript and TypeScript. Each step runs the same way
-locally: `tools/ci.sh check`, `tools/ci.sh test`.
+locally: `tools/ci.sh check`, `tools/ci.sh test`, `tools/ci.sh android`.
 
 The suites below need live servers and are run by hand.
 

@@ -72,4 +72,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - name: Install the NDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" > /dev/null
+      # PJSIP, OpenSSL and Opus for arm64-v8a take most of the job to build;
+      # they change only with tools/build-pjsip.sh, which pins them.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/pjsip/android-arm64-v8a/include
+            build/pjsip/android-arm64-v8a/lib
+            build/pjsip/android-arm64-v8a/deps/include
+            build/pjsip/android-arm64-v8a/deps/lib
+          key: pjsip-android-arm64-v8a-${{ hashFiles('tools/build-pjsip.sh') }}
       - run: tools/ci.sh android
+        env:
+          JOBS: 4

@@ -55,8 +55,23 @@ STUN server of the test's own); an account without one uses none.
 The engine is built for Node too (`native/node/`), and `npm run test:pjsip` runs
 the integration scenarios on it: 9 of 9, WebSocket todo.
 
-Next in step 3, in order: the JNI module, and the account
-form's media encryption setting in the app.
+The engine is in the app for Android: `native/android/engine_jni.cpp` (JNI,
+events as JSON), the `android/engine` library that builds it with the SDK's
+CMake against `tools/build-pjsip.sh android arm64-v8a`, the
+`PjsipEngine` native module, and `src/services/PjsipEngine.ts` in front of
+it (unit-tested against a mocked module). `tools/ci.sh android` builds
+PJSIP first when it is missing; CI installs the NDK and caches PJSIP. The
+release APK builds with it. Nothing calls it yet: CallController still
+drives JsSIP. Not yet proven on a phone: the library loading, PJSIP's
+threads attaching to the JVM, and audio through PJSIP's Android device.
+The engine is arm64-v8a only; the module rejects with
+`E_PJSIP_UNAVAILABLE` elsewhere. x86_64 (the emulator) comes with
+`tools/build-pjsip.sh android x86_64`.
+
+Next in step 3, in order: an engine behind the `Engine` interface on top of
+`src/services/PjsipEngine.ts`, chosen by a development setting, so a phone
+can register and call through PJSIP beside JsSIP; then the account form's
+media encryption setting.
 Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
 where OpenSSL cannot read the platform store as a file.
 The develop build is on a test phone and registers over TLS.

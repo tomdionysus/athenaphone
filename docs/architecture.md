@@ -13,7 +13,8 @@ media. State lives in Zustand stores.
 | `src/services` | The rest of the platform side: CallKeep (Android's call UI), audio routing, permissions, the keystore, the registration notice. |
 | `src/screens`, `src/components` | The UI. |
 | `src/theme` | The design tokens. |
-| `android/app/src/main/java` | Native modules: the foreground service that keeps the app online, and the key-tone player. |
+| `android/app/src/main/java` | Native modules: the foreground service that keeps the app online, the key-tone player, and the PJSIP engine's module. |
+| `native/engine` | The PJSIP engine that replaces JsSIP: C++ on pjsua2, with `native/android` (JNI, built by `android/engine`) and `native/node` (for the live suites) in front of it. `src/services/PjsipEngine.ts` is its face in the app. |
 | `__tests__` | Unit tests, run by `npm test` and in CI. |
 | `test/integration`, `test/athenasip` | The SIP stack against live servers, from Node. See [testing](testing.md). |
 | `test/asterisk` | The disposable Asterisk fixture. |

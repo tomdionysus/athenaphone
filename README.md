@@ -24,16 +24,19 @@ yet published to an app store. iOS is targeted but has never been built.
 
 ## Build and install
 
-You need Node 22, JDK 17, the Android SDK, and a phone running Android 7
-(API 24) or newer with USB or wireless debugging on.
+You need Node 22, JDK 17, the Android SDK with NDK 27.1.12297006, make and
+Perl, and a phone running Android 7 (API 24) or newer with USB or wireless
+debugging on.
 
 ```bash
 npm install
-cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
-adb install -r app/build/outputs/apk/release/app-release.apk
+tools/ci.sh android
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
-That builds a standalone APK for 64-bit phones. Leave out
+That builds PJSIP, OpenSSL and Opus for the phone from pinned sources (once,
+about ten minutes, into `build/pjsip/`), then a standalone APK for 64-bit
+phones. Leave out
 `-PreactNativeArchitectures` to build every ABI. Without a release key it is
 signed with the public debug key: it installs, but it is not fit for
 distribution. [Building](docs/building.md) covers the release key.

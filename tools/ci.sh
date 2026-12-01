@@ -9,7 +9,8 @@
 #
 #   tools/ci.sh check     the header block on every source, Prettier, ESLint, the typecheck
 #   tools/ci.sh test      the unit tests, with an lcov report in build/coverage/lcov.info
-#   tools/ci.sh android   a release APK for arm64-v8a, signed with the debug key
+#   tools/ci.sh android   a release APK for arm64-v8a, signed with the debug key,
+#                         building PJSIP for it first when it is missing
 #
 # Each step expects `npm ci` to have run. docs/testing.md has the rest.
 set -eu
@@ -35,7 +36,14 @@ unit() {
   npx jest --ci --coverage
 }
 
+# The app links the PJSIP engine (android/engine), so PJSIP is built for
+# arm64-v8a first when it is not there, with the NDK the app builds with
+# (android/build.gradle's ndkVersion), whatever ANDROID_NDK_ROOT says.
 android() {
+  if [ ! -f build/pjsip/android-arm64-v8a/lib/pkgconfig/libpjproject.pc ]; then
+    sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+    ANDROID_NDK_ROOT="$sdk/ndk/27.1.12297006" tools/build-pjsip.sh android arm64-v8a
+  fi
   (cd android && ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=arm64-v8a)
 }
 

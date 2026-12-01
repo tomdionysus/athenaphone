@@ -6,8 +6,10 @@
 - JDK 17.
 - The Android SDK, with the NDK version `android/build.gradle` names; Gradle
   installs the rest on first build.
+- make and Perl, for PJSIP and OpenSSL.
 - A phone running Android 7 (API 24) or newer with USB or wireless
-  debugging on, or an emulator.
+  debugging on. The PJSIP engine is built for arm64-v8a only so far, so an
+  emulator runs the app on JsSIP alone.
 
 `npm install` also applies the patches in `patches/` (see
 [architecture](architecture.md#patches)).
@@ -18,10 +20,14 @@ A release build carries its JavaScript bundle and runs without a computer.
 
 ```bash
 npm install
+ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/27.1.12297006 tools/build-pjsip.sh android arm64-v8a
 cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+The second line builds PJSIP, OpenSSL and Opus from pinned, checksummed
+sources into `build/pjsip/` (once, about ten minutes). `tools/ci.sh android`
+does the second and third lines in one, skipping PJSIP when it is built.
 Leave out `-PreactNativeArchitectures` to build every ABI. The version the
 app reports comes from `package.json`.
 

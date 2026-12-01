@@ -169,8 +169,8 @@ android() {
   config_site "$build/pjproject" "#define PJ_CONFIG_ANDROID 1"
   (cd "$build/pjproject" &&
     ANDROID_NDK_ROOT="$NDK" TARGET_ABI="$abi" APP_PLATFORM="android-$ANDROID_API" \
-      ./configure-android --use-ndk-cflags --with-ssl="$deps" --with-opus="$deps" &&
-    make dep && make -j"$JOBS")
+      ./configure-android --use-ndk-cflags --prefix="$out" --with-ssl="$deps" --with-opus="$deps" &&
+    make dep && make -j"$JOBS" && make install)
   echo "android $abi build in $out"
 }
 
