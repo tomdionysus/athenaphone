@@ -95,6 +95,25 @@ describe('recordCall', () => {
     expect(state().missedCount()).toBe(1);
   });
 
+  it('does not call an inbound call the user declined missed', async () => {
+    await state().recordCall(
+      call({
+        direction: 'inbound',
+        state: 'failed',
+        endReason: 'rejected',
+        endedLocally: true,
+        endedAt: 20_000,
+      }),
+    );
+
+    expect(state().entries[0]).toMatchObject({
+      missed: false,
+      durationSec: 0,
+      endReason: 'rejected',
+    });
+    expect(state().missedCount()).toBe(0);
+  });
+
   it('does not call an unanswered outbound call missed', async () => {
     await state().recordCall(call({ endReason: 'no-answer' }));
 

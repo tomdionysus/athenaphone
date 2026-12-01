@@ -5,7 +5,7 @@
 // Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 //
 
-import type { Call } from '../types';
+import type { Call, CallHistoryEntry } from '../types';
 import { formatDuration } from './sipUri';
 
 export interface CallOutcome {
@@ -65,10 +65,33 @@ export function describeOutcome(call: Call): CallOutcome {
 }
 
 /**
+ * An incoming call the user turned down. Only our own reject ends an
+ * inbound call as 'rejected', so this needs no answer time to tell it apart.
+ */
+export function isDeclined(
+  call: Pick<CallHistoryEntry, 'direction' | 'endReason'>,
+): boolean {
+  return call.direction === 'inbound' && call.endReason === 'rejected';
+}
+
+/**
+ * An incoming call that rang out or was cancelled by the caller before it
+ * was answered. A call the user declined is not missed.
+ */
+export function wasMissed(call: Call): boolean {
+  return (
+    call.direction === 'inbound' &&
+    call.answeredAt === undefined &&
+    !isDeclined(call)
+  );
+}
+
+/**
  * Whether the ended call stays on screen until dismissed. Kept when the far
  * end or the network ended it, so a failure is never just a vanishing
  * screen; not when the user ended it themselves, nor for an incoming call
- * that was never answered, which Recents already reports as missed.
+ * that was never answered, which Recents already reports as missed or
+ * declined.
  */
 export function shouldHoldOutcome(call: Call): boolean {
   if (call.endedLocally) {

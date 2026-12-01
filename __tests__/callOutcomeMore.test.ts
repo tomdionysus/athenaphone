@@ -13,7 +13,12 @@
  */
 
 import type { Call } from '../src/types';
-import { describeOutcome, shouldHoldOutcome } from '../src/utils/callOutcome';
+import {
+  describeOutcome,
+  isDeclined,
+  shouldHoldOutcome,
+  wasMissed,
+} from '../src/utils/callOutcome';
 
 function call(changes: Partial<Call>): Call {
   return {
@@ -129,6 +134,36 @@ describe('describeOutcome, calls never answered', () => {
       detail: undefined,
       failed: true,
     });
+  });
+});
+
+describe('declined and missed', () => {
+  it('calls an inbound call the user turned down declined, not missed', () => {
+    const declined = call({
+      direction: 'inbound',
+      endReason: 'rejected',
+      endedLocally: true,
+    });
+    expect(isDeclined(declined)).toBe(true);
+    expect(wasMissed(declined)).toBe(false);
+    expect(shouldHoldOutcome(declined)).toBe(false);
+  });
+
+  it('calls an inbound call that rang out or was cancelled missed', () => {
+    for (const endReason of ['cancelled', 'no-answer'] as const) {
+      const rangOut = call({ direction: 'inbound', endReason });
+      expect(isDeclined(rangOut)).toBe(false);
+      expect(wasMissed(rangOut)).toBe(true);
+    }
+  });
+
+  it('calls neither an answered inbound call nor an outgoing one missed', () => {
+    expect(wasMissed(call({ direction: 'inbound', answeredAt: 2_000 }))).toBe(
+      false,
+    );
+    expect(wasMissed(call({ endReason: 'no-answer' }))).toBe(false);
+    // The far end declining our call is not a call we declined.
+    expect(isDeclined(call({ endReason: 'rejected' }))).toBe(false);
   });
 });
 

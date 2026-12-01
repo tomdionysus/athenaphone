@@ -9,6 +9,7 @@ import { create } from 'zustand';
 
 import { Storage, StorageKeys } from '../services/Storage';
 import type { Call, CallHistoryEntry } from '../types';
+import { wasMissed } from '../utils/callOutcome';
 
 /** Keep the log bounded; the UI never paginates past this. */
 const MAX_ENTRIES = 500;
@@ -46,7 +47,7 @@ function toEntry(call: Call): CallHistoryEntry {
     hasVideo: call.hasVideo,
     startedAt: call.createdAt,
     durationSec,
-    missed: call.direction === 'inbound' && !answered,
+    missed: wasMissed(call),
     endReason: call.endReason,
   };
 }

@@ -13,7 +13,7 @@ import { useCallStore } from '../store/callStore';
 import { useHistoryStore } from '../store/historyStore';
 import { useSettingsStore } from '../store/settingsStore';
 import type { Call, SipAccount } from '../types';
-import { shouldHoldOutcome } from '../utils/callOutcome';
+import { shouldHoldOutcome, wasMissed } from '../utils/callOutcome';
 import { AudioService } from './AudioService';
 import { CallKeepService } from './CallKeepService';
 import { CredentialStore } from './CredentialStore';
@@ -354,14 +354,12 @@ class CallControllerImpl {
       store.conclude(call);
     }
 
-    const wasMissed =
-      call.direction === 'inbound' && call.answeredAt === undefined;
-    // A cancel ends through the failed path, so our own doing is checked
-    // before the state.
+    // A cancel or a decline ends through the failed path, so our own doing
+    // is checked before the state.
     const endedHere = call.endedLocally || call.endReason === 'local-hangup';
     CallKeepService.reportEnded(
       call.id,
-      wasMissed
+      wasMissed(call)
         ? 'missed'
         : endedHere
         ? 'local'

@@ -18,6 +18,7 @@ import { Dialog } from '../store/dialogStore';
 import { isUnseenMissed, useHistoryStore } from '../store/historyStore';
 import { colors, space, type as typography, type StatusTone } from '../theme';
 import type { CallHistoryEntry } from '../types';
+import { isDeclined } from '../utils/callOutcome';
 import { displayTarget, formatDuration } from '../utils/sipUri';
 
 /** "14:32" today, "Mon 14:32" this week, "3 Feb" beyond that. */
@@ -56,6 +57,9 @@ function toneFor(entry: CallHistoryEntry): StatusTone {
 function summaryFor(entry: CallHistoryEntry): string {
   if (entry.missed) {
     return 'Missed';
+  }
+  if (isDeclined(entry)) {
+    return 'Declined';
   }
   if (entry.durationSec > 0) {
     return formatDuration(entry.durationSec);

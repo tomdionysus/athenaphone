@@ -211,6 +211,24 @@ describe('the list', () => {
     expect(stored()[0].missed).toBe(true);
   });
 
+  it('reads an inbound call the user declined as Declined, not Missed', async () => {
+    const declined = entry({
+      id: 'h-5',
+      direction: 'inbound',
+      remoteUri: 'sip:4000@pbx.example.com',
+      durationSec: 0,
+      missed: false,
+      endReason: 'rejected',
+    });
+    seed([declined]);
+    const root = render();
+    await act(async () => {});
+
+    expect(rows(root)).toEqual(['4000 | Incoming - Declined']);
+    expect(root.findByType(Row).props.tone).toBe('warn');
+    expect(texts(root).some(text => text.endsWith('missed'))).toBe(false);
+  });
+
   it('colours each call by how it went', () => {
     seed([answered, unanswered]);
     const root = render();

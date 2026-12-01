@@ -641,6 +641,34 @@ describe('a call that ends', () => {
     expect(useCallStore.getState().concluded).toBeUndefined();
   });
 
+  it('records an inbound call the user declined as declined, not missed, and reports a local end', () => {
+    const call = makeCall();
+    arrive(call);
+    callKeep.emit('end', { callId: call.id });
+    expect(sip.rejectCall).toHaveBeenCalledWith(call.id);
+
+    // JsSIP ends a rejected INVITE as 'Rejected', originated locally.
+    end({
+      ...call,
+      state: 'failed',
+      endedAt: 5_000,
+      endReason: 'rejected',
+      endedLocally: true,
+      endStatus: { code: 486, phrase: 'Busy Here' },
+    });
+
+    expect(callKeep.reportEnded).toHaveBeenCalledWith(call.id, 'local');
+    expect(useHistoryStore.getState().entries).toEqual([
+      expect.objectContaining({
+        id: call.id,
+        missed: false,
+        endReason: 'rejected',
+      }),
+    ]);
+    expect(useHistoryStore.getState().missedCount()).toBe(0);
+    expect(useCallStore.getState().concluded).toBeUndefined();
+  });
+
   it('keeps a call the far end hung up on screen, and reports a remote end', () => {
     const call = makeCall({ state: 'active', answeredAt: 2_000 });
     arrive(call);
