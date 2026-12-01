@@ -579,8 +579,9 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
   blindTransfer(callId: string, target: string): void {
     const managed = this.require(callId);
     const domain = this.account?.domain ?? '';
-    managed.session.refer(toSipUri(target, domain));
-    this.patch(managed, { endReason: 'transferred' });
+    managed.session.refer(toSipUri(target, domain), {
+      eventHandlers: this.referOutcome(managed),
+    });
   }
 
   /**
@@ -592,8 +593,32 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     const consult = this.require(consultCallId);
     managed.session.refer(consult.session.remote_identity.uri, {
       replaces: consult.session,
+      eventHandlers: this.referOutcome(managed),
     });
-    this.patch(managed, { endReason: 'transferred' });
+  }
+
+  /**
+   * Follow a REFER to its outcome. The 202 only says the far end will try
+   * (RFC 3515 2.4.4); the transfer has happened when a NOTIFY's sipfrag
+   * carries a 2xx (2.4.5). Until then the call is ours, and a refusal or a
+   * failure leaves it as it was.
+   */
+  private referOutcome(managed: ManagedSession): Record<string, () => void> {
+    const live = () => this.sessions.get(managed.call.id) === managed;
+    const failed = () => {
+      if (live()) {
+        this.emit('error', { message: 'The transfer failed' });
+      }
+    };
+    return {
+      accepted: () => {
+        if (live()) {
+          this.patch(managed, { endReason: 'transferred' });
+        }
+      },
+      requestFailed: failed,
+      failed,
+    };
   }
 
   getCall(callId: string): Call | undefined {

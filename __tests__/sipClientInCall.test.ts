@@ -481,24 +481,46 @@ describe('SipClient.upgradeToVideo', () => {
 });
 
 describe('SipClient transfer', () => {
+  type ReferHandlers = Record<string, (event?: unknown) => void>;
+
+  /** The handlers SipClient gave the REFER, to play its outcome back. */
+  function referHandlers(session: FakeSession): ReferHandlers {
+    const [, options] = session.refer.mock.calls[0] as [
+      unknown,
+      { eventHandlers: ReferHandlers },
+    ];
+    return options.eventHandlers;
+  }
+
+  /** A NOTIFY carrying a sipfrag status line (RFC 3515 2.4.5). */
+  function notify(code: number, phrase: string) {
+    return { status_line: { status_code: code, reason_phrase: phrase } };
+  }
+
   it('blind transfer sends REFER with the target at the account domain', async () => {
     const harness = await started();
     const { session, call } = await dial(harness);
     harness.client.blindTransfer(call.id, '4004');
-    expect(session.refer).toHaveBeenCalledWith('sip:4004@example.com');
+    expect(session.refer).toHaveBeenCalledWith(
+      'sip:4004@example.com',
+      expect.objectContaining({ eventHandlers: expect.any(Object) }),
+    );
   });
 
   it('blind transfer keeps a full target URI as given', async () => {
     const harness = await started();
     const { session, call } = await dial(harness);
     harness.client.blindTransfer(call.id, 'sip:4004@example.org');
-    expect(session.refer).toHaveBeenCalledWith('sip:4004@example.org');
+    expect(session.refer.mock.calls[0][0]).toBe('sip:4004@example.org');
   });
 
-  it('records a transferred call as transferred when its BYE arrives', async () => {
+  it('records a call as transferred once the NOTIFY reports success and its BYE arrives', async () => {
     const harness = await started();
     const { session, call } = await dial(harness);
     harness.client.blindTransfer(call.id, '4004');
+    expect(harness.client.getCall(call.id)?.endReason).toBeUndefined();
+
+    referHandlers(session).accepted(notify(200, 'OK'));
     session.emit('ended', { originator: 'remote', cause: 'Terminated' });
     expect(harness.ended[0]).toMatchObject({
       id: call.id,
@@ -513,8 +535,9 @@ describe('SipClient transfer', () => {
     harness.client.attendedTransfer(first.call.id, consult.call.id);
     expect(first.session.refer).toHaveBeenCalledWith(
       consult.session.remote_identity.uri,
-      { replaces: consult.session },
+      expect.objectContaining({ replaces: consult.session }),
     );
+    referHandlers(first.session).accepted(notify(200, 'OK'));
     first.session.emit('ended', { originator: 'remote', cause: 'Terminated' });
     expect(harness.ended[0].endReason).toBe('transferred');
   });
@@ -531,9 +554,57 @@ describe('SipClient transfer', () => {
     expect(session.refer).not.toHaveBeenCalled();
   });
 
-  it.todo(
-    'keeps the call, and its ordinary end reason, when the REFER is refused or the NOTIFY reports the transfer failed (RFC 3515 2.4.4, 2.4.5) - currently endReason is set to transferred as soon as the REFER is sent and the outcome is never read',
+  it.each([
+    [
+      'the REFER is refused',
+      'requestFailed',
+      { response: { status_code: 403 }, cause: 'Rejected' },
+    ],
+    [
+      'the NOTIFY reports the transfer failed',
+      'failed',
+      notify(486, 'Busy Here'),
+    ],
+  ])(
+    'keeps the call, and its ordinary end reason, when %s (RFC 3515 2.4.4, 2.4.5)',
+    async (_label, handler, event) => {
+      const harness = await started();
+      const { session, call } = await dial(harness);
+      const errors: unknown[] = [];
+      harness.client.on('error', error => errors.push(error));
+
+      harness.client.blindTransfer(call.id, '4004');
+      referHandlers(session)[handler](event);
+
+      expect(harness.client.getCall(call.id)?.endReason).toBeUndefined();
+      expect(errors).toEqual([{ message: 'The transfer failed' }]);
+      session.emit('ended', { originator: 'remote', cause: 'Terminated' });
+      expect(harness.ended[0].endReason).toBe('remote-hangup');
+    },
   );
+
+  it('does not count the 202 to the REFER as a transfer (RFC 3515 2.4.4)', async () => {
+    const harness = await started();
+    const { session, call } = await dial(harness);
+    harness.client.blindTransfer(call.id, '4004');
+    referHandlers(session).requestSucceeded?.({
+      response: { status_code: 202 },
+    });
+    session.emit('ended', { originator: 'remote', cause: 'Terminated' });
+    expect(harness.ended[0].endReason).toBe('remote-hangup');
+  });
+
+  it('ignores a transfer outcome that arrives after the call has ended', async () => {
+    const harness = await started();
+    const { session, call } = await dial(harness);
+    harness.client.blindTransfer(call.id, '4004');
+    session.emit('ended', { originator: 'remote', cause: 'Terminated' });
+    const updates = harness.updates.length;
+
+    referHandlers(session).accepted(notify(200, 'OK'));
+    expect(harness.updates).toHaveLength(updates);
+    expect(harness.ended[0].endReason).toBe('remote-hangup');
+  });
 
   it.todo(
     'ends the original call once the NOTIFY reports the transfer succeeded, as the design says it drops out (RFC 5589 section 6) - currently it never sends BYE and waits for the far end to hang up',
