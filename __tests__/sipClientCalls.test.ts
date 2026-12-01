@@ -829,8 +829,22 @@ describe('SipClient end of a call', () => {
     },
   );
 
-  it.todo(
-    "reports a call failed by a local WebRTC or media error as 'error' - currently any unlisted cause with originator 'local' becomes 'local-hangup' and endedLocally true",
+  it.each([
+    ['failed', 'WebRTC Error'],
+    ['failed', 'User Denied Media Access'],
+    ['ended', 'Bad Media Description'],
+  ])(
+    "reports a call %s by the local cause '%s' as an error, not our hang-up",
+    async (eventName, cause) => {
+      const harness = await started();
+      const { session } = await dial(harness);
+      session.emit(eventName, { originator: 'local', cause });
+      expect(harness.ended[0]).toMatchObject({
+        state: eventName,
+        endReason: 'error',
+        endedLocally: false,
+      });
+    },
   );
 
   it('reports the end once even when JsSIP reports it twice', async () => {

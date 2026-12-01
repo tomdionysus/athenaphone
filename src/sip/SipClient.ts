@@ -883,7 +883,10 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
       case 'Terminated':
         return event.originator === 'local' ? 'local-hangup' : 'remote-hangup';
       default:
-        return event.originator === 'local' ? 'local-hangup' : 'error';
+        // Every cause left is a fault: a media or WebRTC failure on our side
+        // (WebRTC Error, User Denied Media Access, Bad Media Description) or
+        // an unexpected response. None is a hang-up, whoever reports it.
+        return 'error';
     }
   }
 
@@ -898,16 +901,18 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
     this.releaseStreams(managed);
     this.sessions.delete(managed.call.id);
 
+    // A transfer sets endReason ahead of the BYE it causes; keep it.
+    const endReason =
+      managed.call.endReason === 'transferred'
+        ? 'transferred'
+        : this.reasonFor(event);
     const ended: Call = {
       ...managed.call,
       state,
       endedAt: Date.now(),
-      // A transfer sets endReason ahead of the BYE it causes; keep it.
-      endReason:
-        managed.call.endReason === 'transferred'
-          ? 'transferred'
-          : this.reasonFor(event),
-      endedLocally: event.originator === 'local',
+      endReason,
+      // A fault JsSIP raised on our side was not this side choosing to end.
+      endedLocally: event.originator === 'local' && endReason !== 'error',
       endStatus: finalResponse(event),
     };
     managed.call = ended;
