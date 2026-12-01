@@ -201,9 +201,15 @@ describe('the list', () => {
     ]);
   });
 
-  it.todo(
-    'still reads a missed call as Missed after Recents has been opened - currently opening the list clears each entry\'s missed flag, so the row turns into "Incoming - Not connected" with a warn tone',
-  );
+  it('still reads a missed call as Missed after Recents has been opened', async () => {
+    seed([missed]);
+    const root = render();
+    await act(async () => {});
+
+    expect(rows(root)).toEqual(['2000 | Incoming - Missed']);
+    expect(root.findByType(Row).props.tone).toBe('fault');
+    expect(stored()[0].missed).toBe(true);
+  });
 
   it('colours each call by how it went', () => {
     seed([answered, unanswered]);
@@ -244,7 +250,7 @@ describe('missed calls', () => {
     seed([missed, answered]);
     const root = render();
     await act(async () => {});
-    expect(stored().every(item => !item.missed)).toBe(true);
+    expect(useHistoryStore.getState().missedCount()).toBe(0);
     expect(texts(root).some(text => text.endsWith('missed'))).toBe(false);
   });
 

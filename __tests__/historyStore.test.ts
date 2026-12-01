@@ -157,18 +157,27 @@ describe('markSeen, removeEntry and clear', () => {
     await state().recordCall(call({ id: 'out1' }));
   });
 
-  it('clears the missed badge and persists it', async () => {
+  it('clears the missed badge and persists it, leaving the calls missed', async () => {
     expect(state().missedCount()).toBe(2);
 
     await state().markSeen();
 
     expect(state().missedCount()).toBe(0);
-    expect((await persisted()).some(entry => entry.missed)).toBe(false);
+    const stored = await persisted();
+    expect(stored.filter(entry => entry.missed)).toHaveLength(2);
+    expect(stored.filter(entry => entry.missed && !entry.seen)).toEqual([]);
     expect(state().entries.map(entry => entry.id)).toEqual([
       'out1',
       'in2',
       'in1',
     ]);
+  });
+
+  it('counts a missed call that arrives after the list was seen', async () => {
+    await state().markSeen();
+    await state().recordCall(call({ id: 'in3', direction: 'inbound' }));
+
+    expect(state().missedCount()).toBe(1);
   });
 
   it('removes one entry', async () => {

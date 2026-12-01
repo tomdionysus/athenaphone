@@ -233,7 +233,9 @@ describe('the bottom tabs', () => {
 
     await tap(tab(root, 'Recents'));
     expect(tab(root, 'Recents').props.accessibilityLabel).toBe('Recents');
-    expect(useHistoryStore.getState().entries.some(e => e.missed)).toBe(false);
+    expect(useHistoryStore.getState().missedCount()).toBe(0);
+    // The calls themselves stay missed.
+    expect(useHistoryStore.getState().entries.every(e => e.missed)).toBe(true);
   });
 
   it('caps the badge at 9+', async () => {

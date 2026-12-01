@@ -25,6 +25,11 @@ interface HistoryState {
   missedCount: () => number;
 }
 
+/** A missed call the user has not yet looked at, which the badge counts. */
+export function isUnseenMissed(entry: CallHistoryEntry): boolean {
+  return entry.missed && !entry.seen;
+}
+
 /** Turn a finished call into a log entry. */
 function toEntry(call: Call): CallHistoryEntry {
   const answered = call.answeredAt !== undefined;
@@ -79,10 +84,16 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
     await Storage.write(StorageKeys.history, entries);
   },
 
-  /** Clear the missed-call badge once the user has looked at the list. */
+  /**
+   * Clear the missed-call badge once the user has looked at the list. The
+   * calls stay missed; only the count of ones not yet seen goes to zero.
+   */
   async markSeen() {
+    if (!get().entries.some(isUnseenMissed)) {
+      return;
+    }
     const entries = get().entries.map(entry =>
-      entry.missed ? { ...entry, missed: false } : entry,
+      isUnseenMissed(entry) ? { ...entry, seen: true } : entry,
     );
     set({ entries });
     await Storage.write(StorageKeys.history, entries);
@@ -99,7 +110,8 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
     await Storage.write(StorageKeys.history, []);
   },
 
+  /** Missed calls not yet seen in Recents: the number on the badge. */
   missedCount() {
-    return get().entries.filter(entry => entry.missed).length;
+    return get().entries.filter(isUnseenMissed).length;
   },
 }));

@@ -224,6 +224,11 @@ export interface CallHistoryEntry {
   durationSec: number;
   /** Inbound calls that were never answered. */
   missed: boolean;
+  /**
+   * Set once a missed call has been shown in Recents. It clears the badge;
+   * the call stays missed.
+   */
+  seen?: boolean;
   endReason?: CallEndReason;
 }
 

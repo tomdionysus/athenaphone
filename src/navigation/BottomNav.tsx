@@ -17,7 +17,7 @@ import {
   SettingsIcon,
   type IconProps,
 } from '../components/Icons';
-import { useHistoryStore } from '../store/historyStore';
+import { isUnseenMissed, useHistoryStore } from '../store/historyStore';
 import { colors, radius, space, type as typography } from '../theme';
 
 export const BOTTOM_NAV_HEIGHT = 58;
@@ -41,7 +41,7 @@ export function BottomNav({
 }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const missedCount = useHistoryStore(
-    store => store.entries.filter(entry => entry.missed).length,
+    store => store.entries.filter(isUnseenMissed).length,
   );
 
   return (

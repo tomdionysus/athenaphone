@@ -15,7 +15,7 @@ import { SectionLabel } from '../components/SectionLabel';
 import { useCriticalAction } from '../hooks/useCriticalAction';
 import { CallController } from '../services/CallController';
 import { Dialog } from '../store/dialogStore';
-import { useHistoryStore } from '../store/historyStore';
+import { isUnseenMissed, useHistoryStore } from '../store/historyStore';
 import { colors, space, type as typography, type StatusTone } from '../theme';
 import type { CallHistoryEntry } from '../types';
 import { displayTarget, formatDuration } from '../utils/sipUri';
@@ -69,13 +69,13 @@ export function HistoryScreen() {
   const removeEntry = useHistoryStore(state => state.removeEntry);
   const clear = useHistoryStore(state => state.clear);
 
-  // Opening the tab is what clears the missed badge.
+  // Opening the tab is what clears the missed badge; the calls stay missed.
   useEffect(() => {
     void markSeen();
   }, [markSeen]);
 
   const missedCount = useMemo(
-    () => entries.filter(entry => entry.missed).length,
+    () => entries.filter(isUnseenMissed).length,
     [entries],
   );
 
