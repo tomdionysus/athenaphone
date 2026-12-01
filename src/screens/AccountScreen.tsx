@@ -330,6 +330,7 @@ export function AccountScreen({ accountId, onDone }: AccountScreenProps) {
                   { value: 'udp', label: 'UDP' },
                   { value: 'tcp', label: 'TCP' },
                   { value: 'tls', label: 'TLS' },
+                  { value: 'ws', label: 'WS' },
                   { value: 'wss', label: 'WSS' },
                 ]}
               />
@@ -340,6 +341,8 @@ export function AccountScreen({ accountId, onDone }: AccountScreenProps) {
                   ? 'Avoids the datagram size limit on large INVITEs. Still unencrypted.'
                   : transport === 'tls'
                   ? 'Encrypted signalling on port 5061. Preferred wherever the server supports it.'
+                  : transport === 'ws'
+                  ? 'SIP over WebSocket without encryption. Prefer WSS. Needs the full URI below.'
                   : 'SIP over WebSocket, as PBXs expose for WebRTC. Needs the full URI below.'}
               </Text>
             </View>
@@ -357,7 +360,7 @@ export function AccountScreen({ accountId, onDone }: AccountScreenProps) {
                 {!wsUri && domain ? (
                   <Pressable onPress={suggestWsUri} style={styles.suggest}>
                     <Text style={styles.suggestLabel}>
-                      Try wss://{domain}:8089/ws
+                      Try {transport}://{domain}:8089/ws
                     </Text>
                   </Pressable>
                 ) : null}

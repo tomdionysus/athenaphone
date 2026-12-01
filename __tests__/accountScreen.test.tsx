@@ -462,9 +462,38 @@ describe('choosing the transport', () => {
     );
   });
 
-  it.todo(
-    'offers WS (plain WebSocket) as a transport, as docs/using.md lists UDP, TCP, TLS, WS and WSS - currently only UDP, TCP, TLS and WSS are offered',
-  );
+  it('offers plain WS as well, says it is unencrypted, and saves it', async () => {
+    const { root } = render();
+    type(root, 'Username', '1001');
+    type(root, 'Password', 'secret');
+    type(root, 'Domain', 'pbx.example.com');
+    act(() => byLabel(root, 'WS').props.onPress());
+
+    expect(byLabel(root, 'WS').props.accessibilityState).toEqual({
+      selected: true,
+    });
+    expect(hasField(root, 'WebSocket URI')).toBe(true);
+    expect(hasField(root, 'Port')).toBe(false);
+    expect(
+      hasText(
+        root,
+        'SIP over WebSocket without encryption. Prefer WSS. Needs the full URI below.',
+      ),
+    ).toBe(true);
+
+    act(() => byText(root, 'Try ws://pbx.example.com:8089/ws').props.onPress());
+    expect(field(root, 'WebSocket URI').props.value).toBe(
+      'ws://pbx.example.com:8089/ws',
+    );
+
+    await tap(byText(root, 'Save'));
+    expect(saved()[0]).toEqual(
+      expect.objectContaining({
+        transport: 'ws',
+        wsUri: 'ws://pbx.example.com:8089/ws',
+      }),
+    );
+  });
 });
 
 describe('keypad tones', () => {
