@@ -44,8 +44,16 @@ Asterisk fixture. Open defects in the engine, to fix before it ships:
   already-verified TLS connection from the previous account reused by the
   next (being traced). A change of trusted CA must take effect at once.
 
-Next in step 3, in order: inbound calls (answer and reject, with a second
-client), DTMF (verified through the fixture's AMI), STUN for the media
+- An answered inbound call from the fixture (engine-probe as 1002 calling
+  the engine's 1001, `inbound_test.cpp`) carries no media either way:
+  Asterisk offers `UDP/TLS/RTP/SAVPF` with ICE, PJSIP stops ICE for "ice
+  mismatch", starts DTLS as client (`a=setup:active`) and the handshake never
+  completes (`EKEYNOTREADY` throughout). That test fails today; rejecting
+  with 486 and declining with 603 pass (Asterisk turns our 603 into 403 for
+  the caller, so the code is checked where the engine sends it).
+
+Next in step 3, in order: fix inbound media (above), then the two defects
+before it, then DTMF (verified through the fixture's AMI), STUN for the media
 address, then the Node binding so `test:integration` runs on PJSIP, then the
 JNI module, and the account form's media encryption setting in the app.
 Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
