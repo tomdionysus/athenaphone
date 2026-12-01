@@ -324,9 +324,8 @@ export function CallScreen() {
                 Icon={call.hasVideo ? VideoIcon : PhoneIcon}
                 tone="accept"
                 size={70}
-                onPress={() =>
-                  CallController.answerCall(call.id, call.hasVideo)
-                }
+                disabled={answering}
+                onPress={() => answer(call.hasVideo)}
               />
             </View>
           ) : (

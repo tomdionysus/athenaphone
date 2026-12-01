@@ -241,9 +241,23 @@ describe('an incoming audio call', () => {
     expect(byLabel(root, 'Decline').props.disabled).toBe(false);
   });
 
-  it.todo(
-    'answers once when Answer is pressed twice - currently every press calls CallController.answerCall, because Answer (and Video) bypass useCriticalAction',
-  );
+  it('answers once, however often Answer is pressed', async () => {
+    seed([ringing]);
+    const { root } = render();
+    const answer = byLabel(root, 'Answer');
+    // Two presses in the same frame, before the screen can redraw.
+    await act(async () => {
+      answer.props.onPress();
+      answer.props.onPress();
+    });
+    await tap(byLabel(root, 'Answer'));
+    expect(controller.answerCall).toHaveBeenCalledTimes(1);
+    expect(controller.answerCall).toHaveBeenCalledWith('call-1', false);
+    expect(byLabel(root, 'Answer').props.disabled).toBe(true);
+
+    act(() => jest.advanceTimersByTime(1500));
+    expect(byLabel(root, 'Answer').props.disabled).toBe(false);
+  });
 });
 
 describe('an incoming video call', () => {
@@ -270,8 +284,24 @@ describe('an incoming video call', () => {
     const { root } = render();
     await tap(byLabel(root, 'Audio'));
     expect(controller.answerCall).toHaveBeenLastCalledWith('call-1', false);
+    act(() => jest.advanceTimersByTime(1500));
     await tap(byLabel(root, 'Video'));
     expect(controller.answerCall).toHaveBeenLastCalledWith('call-1', true);
+  });
+
+  it('answers once when Audio and Video are pressed together', async () => {
+    seed([ringing]);
+    const { root } = render();
+    const audio = byLabel(root, 'Audio');
+    const video = byLabel(root, 'Video');
+    await act(async () => {
+      video.props.onPress();
+      audio.props.onPress();
+    });
+    expect(controller.answerCall).toHaveBeenCalledTimes(1);
+    expect(controller.answerCall).toHaveBeenCalledWith('call-1', true);
+    expect(byLabel(root, 'Audio').props.disabled).toBe(true);
+    expect(byLabel(root, 'Video').props.disabled).toBe(true);
   });
 });
 
