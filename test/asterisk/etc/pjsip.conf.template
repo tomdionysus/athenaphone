@@ -17,11 +17,11 @@ protocol = udp
 bind = 0.0.0.0:5060
 ; Rewrite the address Asterisk advertises. Without this the container puts its
 ; bridge address in SDP and Contact, and nothing outside Docker can reply.
+; There is no local_net: every client reaches the container through Docker's
+; gateway, which a private local_net would match, so Asterisk would hand out
+; its bridge address to all of them. The external address is the one to use.
 external_media_address = ${ASTERISK_EXTERNAL_IP}
 external_signaling_address = ${ASTERISK_EXTERNAL_IP}
-local_net = 172.16.0.0/12
-local_net = 192.168.0.0/16
-local_net = 10.0.0.0/8
 
 [transport-tcp]
 type = transport
@@ -29,9 +29,6 @@ protocol = tcp
 bind = 0.0.0.0:5060
 external_media_address = ${ASTERISK_EXTERNAL_IP}
 external_signaling_address = ${ASTERISK_EXTERNAL_IP}
-local_net = 172.16.0.0/12
-local_net = 192.168.0.0/16
-local_net = 10.0.0.0/8
 
 [transport-tls]
 type = transport
@@ -44,9 +41,6 @@ method = tlsv1_2
 cipher = ECDHE-ECDSA-AES128-GCM-SHA256,ECDHE-ECDSA-AES256-GCM-SHA384,ECDHE-ECDSA-CHACHA20-POLY1305
 external_media_address = ${ASTERISK_EXTERNAL_IP}
 external_signaling_address = ${ASTERISK_EXTERNAL_IP}
-local_net = 172.16.0.0/12
-local_net = 192.168.0.0/16
-local_net = 10.0.0.0/8
 
 ; WS and WSS ride on Asterisk's HTTP server - the ports are set in http.conf
 ; (8088 and 8089), not here.
