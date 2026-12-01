@@ -50,7 +50,7 @@ export function accountSettings(
     outboundProxy: optional(account.outboundProxy),
     registerExpires: account.registerExpires,
     keepAliveInterval: account.keepAliveInterval,
-    mediaEncryption: 'preferred',
+    mediaEncryption: account.mediaEncryption ?? 'preferred',
     // The engine takes one URI per server; a WebRTC entry may list several
     // URIs for the same credentials.
     iceServers: iceServers.flatMap(server =>

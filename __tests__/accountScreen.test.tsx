@@ -538,6 +538,50 @@ describe('keypad tones', () => {
   });
 });
 
+describe('the media encryption choice', () => {
+  const PREFERRED =
+    'Encrypted audio (DTLS-SRTP), and plain RTP when the far end cannot encrypt. For the PJSIP engine; JsSIP always encrypts.';
+
+  it('starts at Preferred, and explains each choice', () => {
+    const { root } = render();
+    expect(hasText(root, PREFERRED)).toBe(true);
+
+    act(() => byLabel(root, 'Required').props.onPress());
+    expect(
+      hasText(
+        root,
+        'Encrypted audio (DTLS-SRTP or SDES-SRTP) or no call. For the PJSIP engine; JsSIP always encrypts.',
+      ),
+    ).toBe(true);
+    act(() => byLabel(root, 'Off').props.onPress());
+    expect(
+      hasText(
+        root,
+        'Plain RTP: the audio is not encrypted. For the PJSIP engine; JsSIP always encrypts.',
+      ),
+    ).toBe(true);
+  });
+
+  it('saves the choice', async () => {
+    const { root } = render();
+    type(root, 'Username', '1001');
+    type(root, 'Password', 'secret');
+    type(root, 'Domain', 'pbx.example.com');
+    act(() => byLabel(root, 'Required').props.onPress());
+    await tap(byText(root, 'Save'));
+    expect(saved()[0].mediaEncryption).toBe('required');
+  });
+
+  it('saves Preferred for a new account left alone', async () => {
+    const { root } = render();
+    type(root, 'Username', '1001');
+    type(root, 'Password', 'secret');
+    type(root, 'Domain', 'pbx.example.com');
+    await tap(byText(root, 'Save'));
+    expect(saved()[0].mediaEncryption).toBe('preferred');
+  });
+});
+
 describe('editing an account', () => {
   beforeEach(() => {
     useAccountStore.setState({

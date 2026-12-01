@@ -59,6 +59,16 @@ export type MediaKind = 'audio' | 'video';
  */
 export type DtmfMode = 'auto' | 'rfc4733' | 'info' | 'inband' | 'rfc2833';
 
+/**
+ * Whether a call's media is encrypted (the PJSIP engine; JsSIP always uses
+ * DTLS-SRTP):
+ * - `preferred`: DTLS-SRTP, retried once as plain RTP when the far end
+ *   refuses it (488).
+ * - `required`: DTLS-SRTP or SDES-SRTP, or no call.
+ * - `off`: plain RTP.
+ */
+export type MediaEncryption = 'preferred' | 'required' | 'off';
+
 export interface IceServerConfig {
   urls: string | string[];
   username?: string;
@@ -116,6 +126,8 @@ export interface SipAccount {
   enabled: boolean;
   iceServers: IceServerConfig[];
   dtmfMode: DtmfMode;
+  /** Absent on accounts saved before it existed, which means `preferred`. */
+  mediaEncryption?: MediaEncryption;
   /** Prefer video on outgoing calls placed from this account. */
   videoEnabled: boolean;
   /** Send a CRLF keep-alive every N seconds to hold NAT bindings open. */

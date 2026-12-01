@@ -116,6 +116,17 @@ describe('accountSettings', () => {
     ]);
   });
 
+  it("passes the account's media encryption, Preferred when it has none", () => {
+    expect(
+      accountSettings({ ...account, mediaEncryption: 'off' }).mediaEncryption,
+    ).toBe('off');
+    expect(
+      accountSettings({ ...account, mediaEncryption: 'required' })
+        .mediaEncryption,
+    ).toBe('required');
+    expect(accountSettings(account).mediaEncryption).toBe('preferred');
+  });
+
   it("uses the account's own ICE servers unless given others", () => {
     const settings = accountSettings({
       ...account,

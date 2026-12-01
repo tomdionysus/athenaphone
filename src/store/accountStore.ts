@@ -23,6 +23,7 @@ export const accountDefaults = {
   autoRegister: true,
   enabled: true,
   dtmfMode: 'auto' as const,
+  mediaEncryption: 'preferred' as const,
   videoEnabled: true,
   keepAliveInterval: 30,
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],

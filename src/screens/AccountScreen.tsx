@@ -26,7 +26,12 @@ import { CallController } from '../services/CallController';
 import { CredentialStore } from '../services/CredentialStore';
 import { accountDefaults, useAccountStore } from '../store/accountStore';
 import { Dialog } from '../store/dialogStore';
-import { defaultPortFor, type DtmfMode, type SipTransport } from '../types';
+import {
+  defaultPortFor,
+  type DtmfMode,
+  type MediaEncryption,
+  type SipTransport,
+} from '../types';
 import {
   colors,
   radius,
@@ -138,6 +143,10 @@ export function AccountScreen({ accountId, onDone }: AccountScreenProps) {
       : existing?.dtmfMode ?? accountDefaults.dtmfMode,
   );
 
+  const [mediaEncryption, setMediaEncryption] = useState<MediaEncryption>(
+    existing?.mediaEncryption ?? accountDefaults.mediaEncryption,
+  );
+
   const isWebSocket = transport === 'ws' || transport === 'wss';
 
   /**
@@ -209,6 +218,7 @@ export function AccountScreen({ accountId, onDone }: AccountScreenProps) {
       videoEnabled,
       autoRegister,
       dtmfMode,
+      mediaEncryption,
     };
 
     if (existing) {
@@ -244,6 +254,7 @@ export function AccountScreen({ accountId, onDone }: AccountScreenProps) {
     videoEnabled,
     autoRegister,
     dtmfMode,
+    mediaEncryption,
     addAccount,
     updateAccount,
     onDone,
@@ -479,6 +490,30 @@ export function AccountScreen({ accountId, onDone }: AccountScreenProps) {
                   : dtmfMode === 'rfc4733'
                   ? 'Telephone-events in the audio stream. Falls back to SIP INFO if the call did not negotiate them.'
                   : 'Telephone-events in the audio stream when the call negotiated them, otherwise SIP INFO.'}
+              </Text>
+            </View>
+          </View>
+
+          <SectionLabel>Media encryption</SectionLabel>
+          <View style={styles.group}>
+            <View style={styles.field}>
+              <SegmentedControl
+                accessibilityLabel="Media encryption"
+                value={mediaEncryption}
+                onChange={setMediaEncryption}
+                options={[
+                  { value: 'preferred', label: 'Preferred' },
+                  { value: 'required', label: 'Required' },
+                  { value: 'off', label: 'Off' },
+                ]}
+              />
+              <Text style={styles.hint}>
+                {mediaEncryption === 'required'
+                  ? 'Encrypted audio (DTLS-SRTP or SDES-SRTP) or no call.'
+                  : mediaEncryption === 'off'
+                  ? 'Plain RTP: the audio is not encrypted.'
+                  : 'Encrypted audio (DTLS-SRTP), and plain RTP when the far end cannot encrypt.'}{' '}
+                For the PJSIP engine; JsSIP always encrypts.
               </Text>
             </View>
           </View>

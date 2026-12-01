@@ -43,7 +43,9 @@ before the phone rings.
 - Passwords live in the Android Keystore through `react-native-keychain`,
   never in app storage.
 - Prefer TLS or WSS. UDP, TCP and `ws://` send signalling in the clear.
-- Media is always encrypted (DTLS-SRTP).
+- Media is encrypted (DTLS-SRTP). On the PJSIP engine the account's
+  **Media encryption** choice applies: Preferred (encrypted, plain RTP only
+  when the far end cannot encrypt), Required (encrypted or no call), or Off.
 
 ## SIP trace
 

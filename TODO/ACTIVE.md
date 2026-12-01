@@ -78,8 +78,11 @@ registration halt on refused credentials (PJSIP retries), the CA is only
 the account's own (system roots, the open question below), video and
 transfer.
 
+The account form has the media encryption choice (Preferred, Required,
+Off; stored accounts read as Preferred), which the PJSIP engine applies.
+
 Next: install with the setting on, on a phone, and check REGISTER 200 and
-a call each way; then the account form's media encryption setting.
+a call each way, encrypted and not.
 Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
 where OpenSSL cannot read the platform store as a file.
 The develop build is on a test phone and registers over TLS.
