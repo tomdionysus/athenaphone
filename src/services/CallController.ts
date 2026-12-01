@@ -7,7 +7,7 @@
 
 import { Platform } from 'react-native';
 
-import { sipClient } from '../sip/SipClient';
+import { engine } from '../sip/currentEngine';
 import { useAccountStore } from '../store/accountStore';
 import { useCallStore } from '../store/callStore';
 import { useHistoryStore } from '../store/historyStore';
@@ -24,10 +24,10 @@ import { RegistrationNotice } from './RegistrationNotice';
 /**
  * The seam between the SIP engine and everything platform-shaped.
  *
- * `SipClient` knows nothing about CallKit, audio routing or persistence; the
- * stores know nothing about SIP. This module is the only place that knows
- * about both, so call actions from the UI go through here rather than
- * touching `sipClient` directly.
+ * The SIP engine (`Engine`) knows nothing about CallKit, audio routing or
+ * persistence; the stores know nothing about SIP. This module is the only
+ * place that knows about both, so call actions from the UI go through here
+ * rather than touching the engine directly.
  */
 class CallControllerImpl {
   private initialized = false;
@@ -75,7 +75,7 @@ class CallControllerImpl {
   async connectActiveAccount(): Promise<void> {
     const account = useAccountStore.getState().activeAccount();
     if (!account || !account.enabled) {
-      await sipClient.stop();
+      await engine.stop();
       return;
     }
     await this.connect(account);
@@ -90,11 +90,11 @@ class CallControllerImpl {
       });
       return;
     }
-    await sipClient.start(account, password);
+    await engine.start(account, password);
   }
 
   async disconnect(): Promise<void> {
-    await sipClient.stop();
+    await engine.stop();
     useCallStore.getState().reset();
   }
 
@@ -119,7 +119,7 @@ class CallControllerImpl {
         throw new Error('Microphone permission is required to place a call');
       }
 
-      const call = await sipClient.placeCall(target, { video: wantsVideo });
+      const call = await engine.placeCall(target, { video: wantsVideo });
       CallKeepService.reportOutgoing(call);
       this.startAudio(call);
       return call;
@@ -129,7 +129,7 @@ class CallControllerImpl {
   }
 
   async answerCall(callId: string, withVideo?: boolean): Promise<void> {
-    const call = sipClient.getCall(callId);
+    const call = engine.getCall(callId);
     if (!call) {
       return;
     }
@@ -137,49 +137,49 @@ class CallControllerImpl {
 
     const granted = await PermissionsService.requestForCall(wantsVideo);
     if (!granted) {
-      sipClient.rejectCall(callId);
+      engine.rejectCall(callId);
       return;
     }
 
     AudioService.stopRingtone();
-    await sipClient.answerCall(callId, wantsVideo);
+    await engine.answerCall(callId, wantsVideo);
     this.startAudio({ ...call, hasVideo: wantsVideo });
   }
 
   rejectCall(callId: string): void {
     AudioService.stopRingtone();
-    sipClient.rejectCall(callId);
+    engine.rejectCall(callId);
   }
 
   hangup(callId: string): void {
-    sipClient.hangup(callId);
+    engine.hangup(callId);
   }
 
   setMuted(callId: string, muted: boolean): void {
-    sipClient.setMuted(callId, muted);
+    engine.setMuted(callId, muted);
     AudioService.setMicrophoneMuted(muted);
     CallKeepService.syncMuted(callId, muted);
   }
 
   setHold(callId: string, held: boolean): void {
-    sipClient.setHold(callId, held);
+    engine.setHold(callId, held);
     CallKeepService.syncHold(callId, held);
   }
 
   setSpeaker(callId: string, on: boolean): void {
     AudioService.setSpeaker(on);
-    const call = sipClient.getCall(callId);
+    const call = engine.getCall(callId);
     if (call) {
       useCallStore.getState().upsertCall({ ...call, speakerOn: on });
     }
   }
 
   setVideoEnabled(callId: string, enabled: boolean): void {
-    sipClient.setVideoEnabled(callId, enabled);
+    engine.setVideoEnabled(callId, enabled);
   }
 
   switchCamera(callId: string): void {
-    sipClient.switchCamera(callId);
+    engine.switchCamera(callId);
   }
 
   async upgradeToVideo(callId: string): Promise<void> {
@@ -187,7 +187,7 @@ class CallControllerImpl {
     if (!granted) {
       throw new Error('Camera permission is required for video');
     }
-    await sipClient.upgradeToVideo(callId);
+    await engine.upgradeToVideo(callId);
     AudioService.start(true);
   }
 
@@ -195,16 +195,16 @@ class CallControllerImpl {
     if (useSettingsStore.getState().dialpadTones) {
       DtmfTone.play(digit, true);
     }
-    sipClient.sendDtmf(callId, digit);
+    engine.sendDtmf(callId, digit);
     useCallStore.getState().appendDtmf(digit);
   }
 
   blindTransfer(callId: string, target: string): void {
-    sipClient.blindTransfer(callId, target);
+    engine.blindTransfer(callId, target);
   }
 
   attendedTransfer(callId: string, consultCallId: string): void {
-    sipClient.attendedTransfer(callId, consultCallId);
+    engine.attendedTransfer(callId, consultCallId);
   }
 
   /**
@@ -225,19 +225,19 @@ class CallControllerImpl {
     const callStore = useCallStore.getState();
 
     this.unsubscribers.push(
-      sipClient.on('registration', status => {
+      engine.on('registration', status => {
         useAccountStore.getState().setRegistration(status);
         RegistrationNotice.sync();
       }),
 
-      sipClient.on('call:new', call => {
+      engine.on('call:new', call => {
         callStore.upsertCall(call);
         if (call.direction === 'inbound') {
           this.handleIncoming(call);
         }
       }),
 
-      sipClient.on('call:update', call => {
+      engine.on('call:update', call => {
         useCallStore.getState().upsertCall(call);
 
         if (call.state === 'ringing' && call.direction === 'outbound') {
@@ -250,15 +250,15 @@ class CallControllerImpl {
         }
       }),
 
-      sipClient.on('call:streams', ({ callId, local, remote }) => {
+      engine.on('call:streams', ({ callId, local, remote }) => {
         useCallStore.getState().setStreams(callId, { local, remote });
       }),
 
-      sipClient.on('call:ended', call => {
+      engine.on('call:ended', call => {
         this.handleEnded(call);
       }),
 
-      sipClient.on('dtmf:received', ({ callId, tone }) => {
+      engine.on('dtmf:received', ({ callId, tone }) => {
         console.log(`[call ${callId}] remote DTMF: ${tone}`);
       }),
     );
@@ -272,7 +272,7 @@ class CallControllerImpl {
 
       CallKeepService.on('end', ({ callId }) => {
         // Covers both "decline" while ringing and "hang up" while connected.
-        const call = sipClient.getCall(callId);
+        const call = engine.getCall(callId);
         if (call?.state === 'ringing' && call.direction === 'inbound') {
           this.rejectCall(callId);
         } else {
@@ -281,22 +281,22 @@ class CallControllerImpl {
       }),
 
       CallKeepService.on('mute', ({ callId, muted }) => {
-        sipClient.setMuted(callId, muted);
+        engine.setMuted(callId, muted);
         AudioService.setMicrophoneMuted(muted);
       }),
 
       CallKeepService.on('hold', ({ callId, held }) => {
-        sipClient.setHold(callId, held);
+        engine.setHold(callId, held);
       }),
 
       CallKeepService.on('dtmf', ({ callId, digits }) => {
-        sipClient.sendDtmf(callId, digits);
+        engine.sendDtmf(callId, digits);
       }),
 
       // iOS hands us the audio session only after CallKit has set it up.
       CallKeepService.on('audioSessionActivated', () => {
         const callId = this.pendingAudioCallId;
-        const call = callId ? sipClient.getCall(callId) : undefined;
+        const call = callId ? engine.getCall(callId) : undefined;
         AudioService.start(call?.hasVideo ?? false);
         this.pendingAudioCallId = undefined;
       }),

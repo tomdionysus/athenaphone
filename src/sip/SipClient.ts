@@ -39,26 +39,14 @@ import { uuidv4 } from '../utils/id';
 import { canAnswerOffer } from '../utils/sdp';
 import { bareUri, toSipUri } from '../utils/sipUri';
 import { fetchClientConfig, usableIceServers } from './ClientConfig';
+import type { Engine, EngineEvents, PlaceCallOptions } from './Engine';
 import { registrationHalt } from './registrationHalt';
 import { sipTrace } from './SipTrace';
 import { StreamTransport } from './transports/StreamTransport';
 import { UdpTransport } from './transports/UdpTransport';
 
-export interface SipClientEvents {
-  'transport:state': { connected: boolean; attempts?: number; reason?: string };
-  registration: RegistrationStatus;
-  'call:new': Call;
-  'call:update': Call;
-  'call:ended': Call;
-  'call:streams': {
-    callId: string;
-    local?: MediaStream;
-    remote?: MediaStream;
-  };
-  'dtmf:received': { callId: string; tone: string };
-  'message:received': { from: string; body: string };
-  error: { message: string; cause?: unknown };
-}
+export type SipClientEvents = EngineEvents;
+export type { PlaceCallOptions };
 
 /** Everything we track per in-flight call leg. */
 interface ManagedSession {
@@ -79,13 +67,8 @@ interface ManagedSession {
 const HOLD_RETRY_MS = 100;
 const HOLD_RETRY_LIMIT = 100;
 
-export interface PlaceCallOptions {
-  video?: boolean;
-  extraHeaders?: string[];
-}
-
 /**
- * Wraps a single JsSIP `UA` and presents a call-centric API to the rest of
+ * The JsSIP `Engine`. Wraps a single JsSIP `UA` and presents a call-centric API to the rest of
  * the app.
  *
  * Responsibilities kept here: UA lifecycle, registration, and translating
@@ -97,7 +80,7 @@ export interface PlaceCallOptions {
  * transport layer accepts anything implementing its `Socket` interface, so
  * `udp` accounts get `UdpTransport` and reach ordinary SIP servers on 5060.
  */
-export class SipClient extends TypedEmitter<SipClientEvents> {
+export class SipClient extends TypedEmitter<SipClientEvents> implements Engine {
   private ua?: UA;
   private account?: SipAccount;
   private password?: string;
