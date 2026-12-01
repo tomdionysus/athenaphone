@@ -332,29 +332,58 @@ class Engine::SipCall : public pj::Call {
     _state.ended_locally = true;
   }
 
-  // Hold or resume now, or, while DTLS is still agreeing keys, once it has:
-  // a re-INVITE in the middle of the handshake restarts SRTP keying and the
-  // handshake never completes.
+  // Hold or resume, applied from PJSIP's timer thread, so it never interleaves
+  // with pjsua's own offers: at once when it can, otherwise when what is in
+  // the way is done. The latest request wins. In the way are DTLS agreeing
+  // keys (a re-INVITE mid-handshake restarts SRTP keying, and the handshake
+  // never completes) and an offer of ours still unanswered (RFC 3261 14.1
+  // allows no second; pjsip drops it, or throws and later aborts).
   void request_hold(bool held) {
+    {
+      std::lock_guard lock(_mutex);
+      _wanted_hold = held;
+    }
+    schedule_hold();
+  }
+
+  // On PJSIP's timer: the hold asked for, if any, unless something is in the
+  // way; whatever is in the way schedules this again when it is done.
+  void apply_wanted_hold() {
+    if (getId() == PJSUA_INVALID_ID) return;
     if (keys_pending(getId())) {
-      {
-        std::lock_guard lock(_mutex);
-        _wanted_hold = held;
-      }
       watch_keys();
       if (keys_pending(getId())) return;  // the keys will say when
     }
-    apply_hold(held);
-  }
-
-  // The hold asked for while keys were pending, if any.
-  void apply_wanted_hold() {
     std::optional<bool> held;
     {
       std::lock_guard lock(_mutex);
+      if (!_offers_out.empty()) return;  // its answer will say when
       held.swap(_wanted_hold);
     }
-    if (held) apply_hold(*held);
+    if (!held) return;
+    try {
+      apply_hold(*held);
+    } catch (const pj::Error& error) {
+      PJ_LOG(2, ("engine", "call %d: hold or resume not sent: %s", _state.id, error.info().c_str()));
+    }
+  }
+
+  // Our INVITE and UPDATE transactions carry offers; while one is unanswered
+  // no other may go.
+  void onCallTsxState(pj::OnCallTsxStateParam& prm) override {
+    if (prm.e.type != PJSIP_EVENT_TSX_STATE) return;
+    const pj::SipTransaction& tsx = prm.e.body.tsxState.tsx;
+    if (tsx.role != PJSIP_ROLE_UAC || (tsx.method != "INVITE" && tsx.method != "UPDATE")) return;
+    bool freed = false;
+    {
+      std::lock_guard lock(_mutex);
+      if (tsx.state < PJSIP_TSX_STATE_COMPLETED) {
+        _offers_out.insert(tsx.pjTransaction);
+      } else if (_offers_out.erase(tsx.pjTransaction)) {
+        freed = _offers_out.empty() && _wanted_hold.has_value();
+      }
+    }
+    if (freed) schedule_hold();
   }
 
   void unwatch_keys() {
@@ -429,6 +458,13 @@ class Engine::SipCall : public pj::Call {
     ready->engine->keys_ready(ready->id);
   }
 
+  // apply_wanted_hold() on PJSIP's timer thread, for this call by its id:
+  // the call may be gone by then.
+  void schedule_hold() {
+    auto* ready = new KeysReady{&_engine, snapshot().id};
+    if (pjsua_schedule_timer2(&on_keys_timer, ready, 0) != PJ_SUCCESS) delete ready;
+  }
+
   void update(const CallStatus& state) {
     {
       std::lock_guard lock(_mutex);
@@ -445,6 +481,7 @@ class Engine::SipCall : public pj::Call {
   mutable std::mutex _mutex;
   CallStatus _state;
   std::optional<bool> _wanted_hold;
+  std::set<void*> _offers_out;  // our INVITE and UPDATE transactions not yet answered
   pjmedia_transport* _transport = nullptr;  // the audio stream's, from onStreamCreated
   pjmedia_transport* _watched = nullptr;
 };

@@ -48,6 +48,12 @@ class CallRecorder : public Listener {
     _changed.notify_all();
   }
 
+  // Called, on PJSIP's thread, for each message sent while the trace is on.
+  std::function<void(const SipMessage&)> on_sent;
+  void on_message(const SipMessage& message) override {
+    if (message.sent && on_sent) on_sent(message);
+  }
+
   bool wait_registered(std::chrono::seconds deadline = 15s) {
     std::unique_lock lock(_mutex);
     return _changed.wait_for(lock, deadline, [&] { return _registered; });
@@ -63,6 +69,21 @@ class CallRecorder : public Listener {
           found = call;
           return true;
         }
+      }
+      return false;
+    });
+    return found;
+  }
+
+  // The latest report for `id`, once it satisfies `match`.
+  std::optional<CallStatus> wait_latest(int id, const std::function<bool(const CallStatus&)>& match, std::chrono::seconds deadline = 15s) {
+    std::unique_lock lock(_mutex);
+    std::optional<CallStatus> found;
+    _changed.wait_for(lock, deadline, [&] {
+      for (auto it = _calls.rbegin(); it != _calls.rend(); ++it) {
+        if (it->id != id) continue;
+        if (match(*it)) found = *it;
+        return found.has_value();
       }
       return false;
     });
@@ -209,6 +230,33 @@ TEST_F(CallsTest, AHoldRightAfterAnsweringStillLeavesMediaOnResuming) {
   ASSERT_TRUE(recorder->wait_for(id, [](const CallStatus& call) { return !call.local_hold && call.state == CallState::active; }));
   EXPECT_TRUE(eventually([&] { return engine->media_stats(id).packets_received > 20; })) << "no media after resuming";
   EXPECT_TRUE(engine->call(id)->encrypted);
+}
+
+// A resume asked for while the hold's offer is still out (RFC 3261 14.1: no
+// new offer until the last is answered) is not lost: it goes once the hold
+// is answered, and the call ends up resumed, with media. The resume is asked
+// for from the message trace, at the moment the hold's re-INVITE is sent,
+// so it is always asked for while that offer is out.
+TEST_F(CallsTest, AResumeAskedForWhileTheHoldIsOutStillResumes) {
+  int id = engine->place_call("100");
+  ASSERT_TRUE(recorder->wait_state(id, CallState::active));
+  ASSERT_TRUE(eventually([&] { return engine->media_stats(id).packets_received > 20; })) << "no media before holding";
+  std::atomic<bool> resumed{false};
+  recorder->on_sent = [&](const SipMessage& message) {
+    if (message.text.rfind("INVITE ", 0) == 0 && message.text.find("a=sendonly") != std::string::npos && !resumed.exchange(true)) {
+      engine->set_hold(id, false);
+    }
+  };
+  engine->set_message_trace(true);
+  engine->set_hold(id, true);
+  ASSERT_TRUE(recorder->wait_for(id, [](const CallStatus& call) { return call.local_hold; })) << "the hold never went";
+  engine->set_message_trace(false);
+  recorder->on_sent = nullptr;
+  EXPECT_TRUE(resumed) << "the resume was never asked for";
+  ASSERT_TRUE(recorder->wait_latest(id, [](const CallStatus& call) { return !call.local_hold && call.state == CallState::active; }))
+      << "the resume was lost";
+  unsigned long received = engine->media_stats(id).packets_received;
+  EXPECT_TRUE(eventually([&] { return engine->media_stats(id).packets_received > received + 10; })) << "no media after resuming";
 }
 
 // Whether the far end hears silence needs real audio and is checked on a
