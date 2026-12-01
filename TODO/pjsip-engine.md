@@ -142,6 +142,9 @@ Each step ends with tests passing and its own commit.
    phone, against AthenaSIP over WSS.)
 5. **Video** on PJSIP, with its native view.
 6. **Trace, media stats, end reasons, the 488-before-ringing check.**
+   (Done: messages into `sipTrace`, redacted; `[media]` lines while
+   tracing; end reasons grouped as JsSIP's; 488 before ringing under
+   Required, proven against the fixture.)
 7. **The live suites on PJSIP**: `test:integration` and `test:athenasip`
    drive the PJSIP engine; the four waiting `it.todo` tests pass.
 8. **Remove JsSIP and react-native-webrtc**, and their patches.

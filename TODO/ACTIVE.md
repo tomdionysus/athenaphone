@@ -100,7 +100,10 @@ for JsSIP, but once, when the account starts. Gaps against `SipClient`: TURN
 (the engine uses STUN only), video and transfer. The SIP trace is the
 JsSIP engine's: the engine hands every message over while "Verbose SIP
 logging" is on and `sipTrace` keeps and logs it, digest responses redacted;
-PJSIP's own log stays below the level that prints messages unredacted. A
+PJSIP's own log stays below the level that prints messages unredacted.
+While tracing, each call with media up gets a `[media]` line every two
+seconds, as on JsSIP: codec, packets out, in and lost, jitter, and the
+address the SDP published. A
 Required account refuses a plain-RTP offer with 488 before it rings (the
 JsSIP engine's 488 check), proven against the fixture. A registration refused (401, 407, 403) halts as on JsSIP: the
 engine reports a 403's Retry-After, and PjsipClient drops the engine's
