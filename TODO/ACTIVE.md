@@ -43,6 +43,16 @@ Asterisk fixture, three runs. An answered inbound call's DTLS-SRTP media
 needs the fixture without Docker Desktop's NAT; against the fixture with
 host networking on a build machine it passes.
 
+Finding: a resume can be lost. After an answer naming several codecs,
+pjsua sends its own UPDATE to keep one ("lock codec"). A hold or resume
+asked for while that UPDATE is outstanding is dropped by pjsip
+("pjsip_inv_reinvite: already have an offer, new offer is ignored"): the
+re-INVITE goes out with the pending SDP, still `a=sendonly`, and the call
+stays held though the app is told it resumed. `engine_tests`'
+AHoldRightAfterAnsweringStillLeavesMediaOnResuming caught it about once in
+twenty runs. Fix: turn lock codec off (RFC 3264 lets an answer keep several
+codecs; the UPDATE only trims them).
+
 Open, unproven: once in five full runs (before reports from stopped
 accounts were dropped), the wrong-password test saw 503 instead of 401 right
 after the CA-switching test. Not reproduced since, with or without logging;
