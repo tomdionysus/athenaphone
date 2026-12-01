@@ -138,6 +138,8 @@ Each step ends with tests passing and its own commit.
    then the rest of the surface, each with its tests, behind a per-account or
    build-time switch.
 4. **SIP over WebSocket** for PJSIP (RFC 7118), so WS and WSS accounts work.
+   (In: `native/engine/websocket.cpp`, against the fixture; AthenaSIP and
+   the phone left.)
 5. **Video** on PJSIP, with its native view.
 6. **Trace, media stats, end reasons, the 488-before-ringing check.**
 7. **The live suites on PJSIP**: `test:integration` and `test:athenasip`

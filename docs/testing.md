@@ -38,7 +38,9 @@ cmake --build build/native -j4
 build/native/engine_tests
 ```
 
-The account tests need nothing else. The registration tests use the Asterisk
+The account tests, and the WebSocket protocol tests (RFC 6455's examples:
+the handshake, framing, and what a client must refuse), need nothing else.
+The registration, call and WebSocket connection tests use the Asterisk
 fixture below and skip when it is not running; `ENGINE_TEST_SERVER` names its
 address (default 127.0.0.1) and `ENGINE_TEST_CA` its CA (default
 `test/asterisk/tls/ca.crt`). An answered inbound call's media test also needs the fixture without Docker
@@ -55,7 +57,7 @@ codec and the RTP packet counts.
 
 The engine built for Node (`native/node/engine_node.cpp`) runs the
 `test:integration` scenarios against the Asterisk fixture: registration on
-UDP, TCP and verified TLS, a 401, an unreachable server and unregistering,
+UDP, TCP, verified TLS, WS and verified WSS, a 401, an unreachable server and unregistering,
 and calls with encrypted Opus, busy and hold. Build it first:
 
 ```bash

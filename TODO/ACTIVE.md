@@ -53,7 +53,23 @@ STUN server of the test's own); an account without one uses none.
 `engine_tests`: 52 of 52.
 
 The engine is built for Node too (`native/node/`), and `npm run test:pjsip` runs
-the integration scenarios on it: 9 of 9, WebSocket todo.
+the integration scenarios on it: 11 of 11.
+
+Step 4 is in: `native/engine/websocket.cpp` is an RFC 7118 transport, WS
+and WSS, written on PJSIP's own sockets (PJSIP 2.17's experimental
+WebSocket client verifies no certificate and allows one send at a time, so
+it is not used). It asks for the `sip` subprotocol and refuses a server
+that does not choose it, verifies a WSS server's certificate and name as
+PJSIP's TLS transport does, masks every frame with a fresh key, fails the
+connection on anything RFC 6455 says a client must, answers pings and sends
+its own as keep-alives, and adds the Content-Length RFC 7118 lets a peer
+leave out. Every request goes over the account's one connection to its
+WebSocket server, whatever the request's target: the fixture's Asterisk
+answers an INVITE with a Contact the client cannot reach, and the ACK and
+BYE still go over that connection. The account's `wsUri` reaches the engine
+through every binding. `engine_tests`: 100 of 100, one skip (the inbound
+media test, as before); RFC 6455's examples are among them. Not yet on a
+phone, nor against AthenaSIP.
 
 The engine is in the app for Android: `native/android/engine_jni.cpp` (JNI,
 events as JSON), the `android/engine` library that builds it with the SDK's
@@ -175,6 +191,9 @@ registered unattended for hours (it did not).
       arriving.
 - [ ] **SIP over WebSocket for PJSIP.** PJSIP has none; write an RFC 7118
       transport before removing JsSIP, so WS and WSS accounts keep working.
+      Written and passing against the fixture (see "Resume here"); left:
+      AthenaSIP's WSS over the Node engine, then the phone. IPv4 only for
+      now: the transport types are registered without IPv6 variants.
 - [ ] **WebRTC servers keep working** via PJSIP's ICE and DTLS-SRTP.
 - [ ] **Rebuild on PJSIP:** video and its native view, the SIP trace and
       media stats, the 488-before-ringing check and end reasons.

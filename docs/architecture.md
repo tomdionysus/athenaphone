@@ -14,7 +14,7 @@ media. State lives in Zustand stores.
 | `src/screens`, `src/components` | The UI. |
 | `src/theme` | The design tokens. |
 | `android/app/src/main/java` | Native modules: the foreground service that keeps the app online, the key-tone player, and the PJSIP engine's module. |
-| `native/engine` | The PJSIP engine that replaces JsSIP: C++ on pjsua2, with `native/android` (JNI, built by `android/engine`) and `native/node` (for the live suites) in front of it. `src/services/PjsipEngine.ts` is its face in the app. |
+| `native/engine` | The PJSIP engine that replaces JsSIP: C++ on pjsua2, with `native/android` (JNI, built by `android/engine`) and `native/node` (for the live suites) in front of it. `websocket.cpp` is its SIP over WebSocket transport (RFC 7118), which PJSIP lacks. `src/services/PjsipEngine.ts` is its face in the app. |
 | `__tests__` | Unit tests, run by `npm test` and in CI. |
 | `test/integration`, `test/athenasip` | The SIP stack against live servers, from Node. See [testing](testing.md). |
 | `test/asterisk` | The disposable Asterisk fixture. |
