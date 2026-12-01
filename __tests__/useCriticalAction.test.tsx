@@ -153,9 +153,38 @@ describe('useCriticalAction', () => {
     expect(first).toHaveBeenCalledTimes(1);
   });
 
-  it.todo(
-    'keeps the lock when the caller passes an inline onIgnored, which changes on every render - currently a new onIgnored rebuilds the singleFlight guard (useMemo deps [cooldownMs, onIgnored]), so the re-render that setBusy(true) causes resets the lock and a second press in flight runs the action again',
-  );
+  it('keeps the lock when the caller passes an inline onIgnored, and reports to the newest', async () => {
+    const { action, settle } = deferred();
+    const ignored = jest.fn();
+
+    // The options object, and so onIgnored, is new on every render, as it
+    // is for a screen that writes it inline.
+    function InlineProbe({ tag }: { tag: string }) {
+      hook = useCriticalAction(action, {
+        cooldownMs: 1000,
+        onIgnored: () => ignored(tag),
+      });
+      return null;
+    }
+
+    let renderer!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<InlineProbe tag="first" />);
+    });
+
+    // setBusy(true) re-renders with a new onIgnored.
+    await act(async () => hook.run('1002'));
+    await act(async () => {
+      renderer.update(<InlineProbe tag="second" />);
+    });
+    await act(async () => hook.run('1002'));
+
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(ignored).toHaveBeenCalledTimes(1);
+    expect(ignored).toHaveBeenCalledWith('second');
+
+    await act(async () => settle());
+  });
 
   it('does not touch state for a press that lands after unmount', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});

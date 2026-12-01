@@ -41,8 +41,12 @@ export function useCriticalAction<A extends unknown[]>(
     };
   }, []);
 
+  // Callers often write onIgnored inline, so it is new on every render; held
+  // in a ref it can change without rebuilding the guard and its lock.
+  const onIgnored = useRef(options.onIgnored);
+  onIgnored.current = options.onIgnored;
+
   const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
-  const onIgnored = options.onIgnored;
 
   const guarded = useMemo(
     () =>
@@ -63,9 +67,9 @@ export function useCriticalAction<A extends unknown[]>(
             }, cooldownMs);
           }
         },
-        { cooldownMs, onIgnored },
+        { cooldownMs, onIgnored: () => onIgnored.current?.() },
       ),
-    [cooldownMs, onIgnored],
+    [cooldownMs],
   );
 
   const run = useCallback(
