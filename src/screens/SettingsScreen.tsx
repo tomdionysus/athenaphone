@@ -178,7 +178,6 @@ export function SettingsScreen({ onEditAccount }: SettingsScreenProps) {
             detail="Ring for incoming calls. Android rings in-app even with the system call screen on."
             value={settings.ringtoneEnabled}
             onChange={update('ringtoneEnabled')}
-            disabled={settings.useSystemCallUi}
           />
           <Toggle
             label="Vibrate"

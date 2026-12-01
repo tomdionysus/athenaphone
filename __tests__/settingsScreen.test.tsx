@@ -299,12 +299,17 @@ describe('switches', () => {
   it('changes the ringtone when the app rings for itself', () => {
     useSettingsStore.setState({ useSystemCallUi: false });
     const { root } = render();
-    expect(toggle(root, 'Ringtone').props.disabled).toBe(false);
+    expect(toggle(root, 'Ringtone').props.disabled).toBeFalsy();
     act(() => toggle(root, 'Ringtone').props.onValueChange(false));
     expect(useSettingsStore.getState().ringtoneEnabled).toBe(false);
   });
 
-  it.todo(
-    'lets the Ringtone switch be changed with the system call screen on, since Android rings in-app then (as the switch itself says) - currently it is disabled whenever System call screen is on',
-  );
+  it('changes the ringtone with the system call screen on, as Android rings in the app then', () => {
+    useSettingsStore.setState({ useSystemCallUi: true });
+    const { root } = render();
+    expect(toggle(root, 'Ringtone').props.disabled).toBeFalsy();
+    act(() => toggle(root, 'Ringtone').props.onValueChange(false));
+    expect(useSettingsStore.getState().ringtoneEnabled).toBe(false);
+    expect(toggle(root, 'Ringtone').props.value).toBe(false);
+  });
 });
