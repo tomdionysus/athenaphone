@@ -41,6 +41,12 @@ inline bool reachable(int port = 5060) {
   return ok;
 }
 
+// PJSIP's log level for a test run: ENGINE_TEST_LOG, default 1.
+inline int log_level() {
+  const char* level = std::getenv("ENGINE_TEST_LOG");
+  return level ? std::atoi(level) : 1;
+}
+
 inline std::string ca() {
   const char* path = std::getenv("ENGINE_TEST_CA");
   std::ifstream file(path ? path : ENGINE_SOURCE_DIR "/../test/asterisk/tls/ca.crt");

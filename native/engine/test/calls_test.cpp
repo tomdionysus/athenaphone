@@ -101,7 +101,7 @@ class CallsTest : public ::testing::Test {
   static void SetUpTestSuite() {
     if (!fixture::reachable()) return;
     recorder = new CallRecorder;
-    engine = new Engine(*recorder, EngineOptions{.log_level = 1, .null_audio = true});
+    engine = new Engine(*recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
     engine->start(fixture::account(Transport::tcp), "athenaphone");
     registered = recorder->wait_registered();
   }
@@ -182,6 +182,7 @@ TEST_F(CallsTest, CancellingACallThatOnlyRingsEndsItWith487) {
 TEST_F(CallsTest, HoldsAndResumes) {
   int id = engine->place_call("100");
   ASSERT_TRUE(recorder->wait_state(id, CallState::active));
+  ASSERT_TRUE(eventually([&] { return engine->media_stats(id).packets_received > 20; })) << "no media before holding";
   engine->set_hold(id, true);
   ASSERT_TRUE(recorder->wait_for(id, [](const CallStatus& call) { return call.local_hold; }));
   engine->set_hold(id, false);

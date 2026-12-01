@@ -148,5 +148,46 @@ TEST(Account, RefusesWebSocketTransportsUntilTheEngineCarriesThem) {
   EXPECT_THROW(account_config(settings(Transport::wss), "secret"), std::invalid_argument);
 }
 
+// Media encryption (the maintainer's policy, TODO/pjsip-engine.md): DTLS-SRTP
+// keying (RFC 5763/5764) offered first whenever encryption is wanted.
+TEST(Account, RequiredEncryptionOffersAndAcceptsOnlySrtp) {
+  AccountSettings s = settings();
+  s.media_encryption = MediaEncryption::required;
+  pj::AccountConfig config = account_config(s, "secret");
+  EXPECT_EQ(config.mediaConfig.srtpUse, PJMEDIA_SRTP_MANDATORY);
+  ASSERT_FALSE(config.mediaConfig.srtpOpt.keyings.empty());
+  EXPECT_EQ(config.mediaConfig.srtpOpt.keyings.front(), PJMEDIA_SRTP_KEYING_DTLS_SRTP);
+}
+
+TEST(Account, PreferredEncryptionOffersDtlsFirstAndAcceptsPlainRtp) {
+  AccountSettings s = settings();
+  s.media_encryption = MediaEncryption::preferred;
+  pj::AccountConfig config = account_config(s, "secret");
+  EXPECT_EQ(config.mediaConfig.srtpUse, PJMEDIA_SRTP_OPTIONAL);
+  ASSERT_FALSE(config.mediaConfig.srtpOpt.keyings.empty());
+  EXPECT_EQ(config.mediaConfig.srtpOpt.keyings.front(), PJMEDIA_SRTP_KEYING_DTLS_SRTP);
+}
+
+TEST(Account, PreferredIsTheDefault) { EXPECT_EQ(AccountSettings{}.media_encryption, MediaEncryption::preferred); }
+
+TEST(Account, EncryptionOffMeansPlainRtp) {
+  AccountSettings s = settings();
+  s.media_encryption = MediaEncryption::off;
+  EXPECT_EQ(account_config(s, "secret").mediaConfig.srtpUse, PJMEDIA_SRTP_DISABLED);
+}
+
+TEST(Account, ThePlainMediaAccountIsTheSameIdentityWithoutRegistrationOrSrtp) {
+  AccountSettings s = settings(Transport::tcp);
+  s.server = "pbx.example.com";
+  pj::AccountConfig plain = plain_media_config(s, "secret");
+  pj::AccountConfig main = account_config(s, "secret");
+  EXPECT_EQ(plain.idUri, main.idUri);
+  EXPECT_EQ(plain.sipConfig.proxies, main.sipConfig.proxies);
+  ASSERT_EQ(plain.sipConfig.authCreds.size(), 1u);
+  EXPECT_EQ(plain.sipConfig.authCreds[0].username, "1001");
+  EXPECT_FALSE(plain.regConfig.registerOnAdd);
+  EXPECT_EQ(plain.mediaConfig.srtpUse, PJMEDIA_SRTP_DISABLED);
+}
+
 }  // namespace
 }  // namespace athenaphone::engine

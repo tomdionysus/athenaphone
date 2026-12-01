@@ -7,6 +7,8 @@
 
 #include "engine/engine.h"
 
+#include <pjmedia/transport_srtp.h>
+
 #include <stdexcept>
 
 namespace athenaphone::engine {
@@ -38,6 +40,35 @@ Registration from(const pj::OnRegStateParam& prm) {
   return registration;
 }
 
+// Opus first, then G.722 and G.711; the rest off, so a server picks one of
+// these or refuses (PJSIP would otherwise lead with Speex).
+void set_codec_order(pj::Endpoint& endpoint) {
+  static const std::pair<const char*, pj_uint8_t> order[] = {{"opus/", 255}, {"G722/", 254}, {"PCMU/", 253}, {"PCMA/", 252}};
+  for (const pj::CodecInfo& codec : endpoint.codecEnum2()) {
+    pj_uint8_t priority = 0;
+    for (const auto& [prefix, rank] : order) {
+      if (codec.codecId.rfind(prefix, 0) == 0) priority = rank;
+    }
+    endpoint.codecSetPriority(codec.codecId, priority);
+  }
+}
+
+// Whether the call's first media stream has SRTP keys in place.
+bool media_encrypted(int pjsua_id) {
+  pjmedia_transport_info info;
+  pjmedia_transport_info_init(&info);
+  if (pjsua_call_get_med_transport_info(pjsua_id, 0, &info) != PJ_SUCCESS) return false;
+  auto* srtp = static_cast<pjmedia_srtp_info*>(pjmedia_transport_info_get_spc_info(&info, PJMEDIA_TRANSPORT_TYPE_SRTP));
+  return srtp && srtp->active;
+}
+
+pj::CallOpParam audio_only(bool defaults = true) {
+  pj::CallOpParam param(defaults);
+  param.opt.videoCount = 0;
+  param.opt.textCount = 0;
+  return param;
+}
+
 }  // namespace
 
 class Engine::Account : public pj::Account {
@@ -53,18 +84,140 @@ class Engine::Account : public pj::Account {
   Engine& _engine;
 };
 
-// Opus first, then G.722 and G.711; the rest off, so a server picks one of
-// these or refuses (PJSIP would otherwise lead with Speex).
-void set_codec_order(pj::Endpoint& endpoint) {
-  static const std::pair<const char*, pj_uint8_t> order[] = {{"opus/", 255}, {"G722/", 254}, {"PCMU/", 253}, {"PCMA/", 252}};
-  for (const pj::CodecInfo& codec : endpoint.codecEnum2()) {
-    pj_uint8_t priority = 0;
-    for (const auto& [prefix, rank] : order) {
-      if (codec.codecId.rfind(prefix, 0) == 0) priority = rank;
-    }
-    endpoint.codecSetPriority(codec.codecId, priority);
+// One call leg. Its state is kept here as the app sees it, and reported on
+// every change; PJSIP's callbacks arrive on its worker thread, holding its
+// lock, so nothing here waits on the engine's mutex while calling PJSIP.
+class Engine::SipCall : public pj::Call {
+ public:
+  SipCall(Engine& engine, pj::Account& account, int id, CallStatus::Direction direction, int pjsua_id = PJSUA_INVALID_ID, std::string target = {},
+          bool may_retry_plain = false)
+      : pj::Call(account, pjsua_id), _engine(engine), _target(std::move(target)), _may_retry_plain(may_retry_plain) {
+    _state.id = id;
+    _state.direction = direction;
   }
-}
+
+  void onCallState(pj::OnCallStateParam&) override {
+    pj::CallInfo info = getInfo();
+    CallStatus state = snapshot();
+    state.remote = info.remoteUri;
+    state.status_code = info.lastStatusCode;
+    state.reason = info.lastReason;
+    switch (info.state) {
+      case PJSIP_INV_STATE_CALLING:
+        state.state = CallStatus::State::calling;
+        break;
+      case PJSIP_INV_STATE_INCOMING:
+        state.state = CallStatus::State::ringing;
+        break;
+      case PJSIP_INV_STATE_EARLY:
+        state.state = state.direction == CallStatus::Direction::inbound ? CallStatus::State::ringing : CallStatus::State::early;
+        break;
+      case PJSIP_INV_STATE_CONNECTING:
+        // Inbound: our 200 is out, no ACK yet. Outbound: the 200 is in and
+        // our ACK on its way; active once confirmed.
+        state.state = state.direction == CallStatus::Direction::inbound ? CallStatus::State::answering : CallStatus::State::early;
+        break;
+      case PJSIP_INV_STATE_CONFIRMED:
+        state.state = CallStatus::State::active;
+        state.encrypted = media_encrypted(info.id);
+        break;
+      case PJSIP_INV_STATE_DISCONNECTED:
+        state.state = CallStatus::State::ended;
+        state.local_hold = state.remote_hold = false;
+        break;
+      default:
+        break;
+    }
+
+    if (info.state == PJSIP_INV_STATE_DISCONNECTED) {
+      // A refused encrypted offer, under the preferred policy: the same call
+      // goes again in plain RTP and the app never sees this attempt end.
+      if (_may_retry_plain && info.lastStatusCode == PJSIP_SC_NOT_ACCEPTABLE_HERE && !snapshot().ended_locally && _engine.retry_in_plain(state.id, _target)) {
+        return;  // `this` may be gone
+      }
+      update(state);
+      // PJSIP reuses its call ids, and a Call deleted later would clear and
+      // hang up whichever call holds its id by then; this callback is the
+      // documented place to let it go. Nothing may touch `this` after
+      // forget().
+      _engine.forget(state.id);
+      return;
+    }
+    update(state);
+  }
+
+  void onCallMediaState(pj::OnCallMediaStateParam&) override {
+    pj::CallInfo info = getInfo();
+    CallStatus state = snapshot();
+    state.local_hold = state.remote_hold = false;
+    for (const pj::CallMediaInfo& media : info.media) {
+      if (media.type != PJMEDIA_TYPE_AUDIO) continue;
+      state.local_hold = media.status == PJSUA_CALL_MEDIA_LOCAL_HOLD;
+      state.remote_hold = media.status == PJSUA_CALL_MEDIA_REMOTE_HOLD;
+      if (media.status == PJSUA_CALL_MEDIA_ACTIVE) connect_audio(static_cast<int>(media.index), state.muted);
+    }
+    state.encrypted = media_encrypted(info.id);
+    update(state);
+  }
+
+  // Joins the call's audio to the sound device: what we hear always, what we
+  // say unless muted.
+  void connect_audio(int index, bool muted) {
+    pj::AudDevManager& devices = pj::Endpoint::instance().audDevManager();
+    pj::AudioMedia audio = getAudioMedia(index);
+    audio.startTransmit(devices.getPlaybackDevMedia());
+    if (muted) {
+      devices.getCaptureDevMedia().stopTransmit(audio);
+    } else {
+      devices.getCaptureDevMedia().startTransmit(audio);
+    }
+  }
+
+  void set_muted(bool muted) {
+    pj::CallInfo info = getInfo();
+    for (const pj::CallMediaInfo& media : info.media) {
+      if (media.type == PJMEDIA_TYPE_AUDIO && media.status == PJSUA_CALL_MEDIA_ACTIVE) connect_audio(static_cast<int>(media.index), muted);
+    }
+    CallStatus state = snapshot();
+    state.muted = muted;
+    update(state);
+  }
+
+  void mark_ended_locally() {
+    std::lock_guard lock(_mutex);
+    _state.ended_locally = true;
+  }
+
+  // The status, with whether SRTP is in place read afresh: DTLS keys arrive
+  // after the media state is reported.
+  CallStatus status() {
+    CallStatus state = snapshot();
+    if (state.state != CallStatus::State::ended && getId() != PJSUA_INVALID_ID) state.encrypted = media_encrypted(getId());
+    return state;
+  }
+
+  CallStatus snapshot() const {
+    std::lock_guard lock(_mutex);
+    return _state;
+  }
+
+ private:
+  void update(const CallStatus& state) {
+    {
+      std::lock_guard lock(_mutex);
+      bool locally = _state.ended_locally;
+      _state = state;
+      _state.ended_locally = locally;
+    }
+    _engine.report(snapshot());
+  }
+
+  Engine& _engine;
+  const std::string _target;
+  const bool _may_retry_plain;
+  mutable std::mutex _mutex;
+  CallStatus _state;
+};
 
 Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener), _endpoint(std::make_unique<pj::Endpoint>()) {
   try {
@@ -73,7 +226,7 @@ Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener),
     config.logConfig.level = static_cast<unsigned>(options.log_level);
     config.logConfig.consoleLevel = static_cast<unsigned>(options.log_level);
     // Room enough that PJSIP, rotating through its call slots, does not hand
-    // a just-ended call's id to a new one while anything still holds the old.
+    // a just-ended call's slot to a new one while anything still holds the old.
     config.uaConfig.maxCalls = 16;
     _endpoint->libInit(config);
     _endpoint->libStart();
@@ -106,6 +259,13 @@ void Engine::start(const AccountSettings& settings, const std::string& password,
     report({Registration::State::registering, 0, {}});
     _account = std::make_unique<Account>(*this);
     _account->create(config);
+
+    if (settings.media_encryption == MediaEncryption::preferred) {
+      pj::AccountConfig plain = plain_media_config(settings, password);
+      plain.sipConfig.transportId = _transport_id;
+      _plain_account = std::make_unique<Account>(*this);
+      _plain_account->create(plain);
+    }
   } catch (const pj::Error& error) {
     stop();
     throw std::runtime_error("PJSIP could not set the account up: " + error.info());
@@ -122,7 +282,7 @@ void Engine::unregister() {
 }
 
 void Engine::stop() {
-  // Calls go before the account they belong to; their destructors end any
+  // Calls go before the accounts they belong to; their destructors end any
   // still up.
   std::map<int, std::shared_ptr<SipCall>> calls;
   {
@@ -130,6 +290,7 @@ void Engine::stop() {
     calls.swap(_calls);
   }
   calls.clear();
+  _plain_account.reset();
   _account.reset();
   if (_transport_id >= 0) {
     try {
@@ -156,113 +317,7 @@ void Engine::report(Registration registration) {
   _listener.on_registration(registration);
 }
 
-// One call leg. Its state is kept here as the app sees it, and reported on
-// every change; PJSIP's callbacks arrive on its worker thread, holding its
-// lock, so nothing here waits on the engine's mutex while calling PJSIP.
-class Engine::SipCall : public pj::Call {
- public:
-  SipCall(Engine& engine, pj::Account& account, CallStatus::Direction direction, int id = PJSUA_INVALID_ID) : pj::Call(account, id), _engine(engine) {
-    _state.direction = direction;
-  }
-
-  void onCallState(pj::OnCallStateParam&) override {
-    pj::CallInfo info = getInfo();
-    CallStatus state = snapshot();
-    state.id = info.id;
-    state.remote = info.remoteUri;
-    state.status_code = info.lastStatusCode;
-    state.reason = info.lastReason;
-    switch (info.state) {
-      case PJSIP_INV_STATE_CALLING:
-        state.state = CallStatus::State::calling;
-        break;
-      case PJSIP_INV_STATE_INCOMING:
-        state.state = CallStatus::State::ringing;
-        break;
-      case PJSIP_INV_STATE_EARLY:
-        state.state = state.direction == CallStatus::Direction::inbound ? CallStatus::State::ringing : CallStatus::State::early;
-        break;
-      case PJSIP_INV_STATE_CONNECTING:
-        state.state = state.direction == CallStatus::Direction::inbound ? CallStatus::State::answering : CallStatus::State::active;
-        break;
-      case PJSIP_INV_STATE_CONFIRMED:
-        state.state = CallStatus::State::active;
-        break;
-      case PJSIP_INV_STATE_DISCONNECTED:
-        state.state = CallStatus::State::ended;
-        state.local_hold = state.remote_hold = false;
-        break;
-      default:
-        break;
-    }
-    update(state);
-    // PJSIP reuses call ids, and a Call deleted later would clear and hang up
-    // whichever call holds its id by then; this callback is the documented
-    // place to let it go. Nothing may touch `this` after forget().
-    if (info.state == PJSIP_INV_STATE_DISCONNECTED) _engine.forget(info.id);
-  }
-
-  void onCallMediaState(pj::OnCallMediaStateParam&) override {
-    pj::CallInfo info = getInfo();
-    CallStatus state = snapshot();
-    state.local_hold = state.remote_hold = false;
-    for (const pj::CallMediaInfo& media : info.media) {
-      if (media.type != PJMEDIA_TYPE_AUDIO) continue;
-      state.local_hold = media.status == PJSUA_CALL_MEDIA_LOCAL_HOLD;
-      state.remote_hold = media.status == PJSUA_CALL_MEDIA_REMOTE_HOLD;
-      if (media.status == PJSUA_CALL_MEDIA_ACTIVE) connect_audio(static_cast<int>(media.index), state.muted);
-    }
-    update(state);
-  }
-
-  // Joins the call's audio to the sound device: what we hear always, what we
-  // say unless muted.
-  void connect_audio(int index, bool muted) {
-    pj::AudDevManager& devices = pj::Endpoint::instance().audDevManager();
-    pj::AudioMedia audio = getAudioMedia(index);
-    audio.startTransmit(devices.getPlaybackDevMedia());
-    if (muted) {
-      devices.getCaptureDevMedia().stopTransmit(audio);
-    } else {
-      devices.getCaptureDevMedia().startTransmit(audio);
-    }
-  }
-
-  void set_muted(bool muted) {
-    pj::CallInfo info = getInfo();
-    for (const pj::CallMediaInfo& media : info.media) {
-      if (media.type == PJMEDIA_TYPE_AUDIO && media.status == PJSUA_CALL_MEDIA_ACTIVE) connect_audio(static_cast<int>(media.index), muted);
-    }
-    CallStatus state = snapshot();
-    state.muted = muted;
-    update(state);
-  }
-
-  void mark_ended_locally() {
-    std::lock_guard lock(_mutex);
-    _state.ended_locally = true;
-  }
-
-  CallStatus snapshot() const {
-    std::lock_guard lock(_mutex);
-    return _state;
-  }
-
- private:
-  void update(const CallStatus& state) {
-    {
-      std::lock_guard lock(_mutex);
-      bool locally = _state.ended_locally;
-      _state = state;
-      _state.ended_locally = locally;
-    }
-    _engine.report(snapshot());
-  }
-
-  Engine& _engine;
-  mutable std::mutex _mutex;
-  CallStatus _state;
-};
+void Engine::report(const CallStatus& call) { _listener.on_call(call); }
 
 std::shared_ptr<Engine::SipCall> Engine::find(int id) const {
   std::lock_guard lock(_mutex);
@@ -270,10 +325,11 @@ std::shared_ptr<Engine::SipCall> Engine::find(int id) const {
   return found == _calls.end() ? nullptr : found->second;
 }
 
-std::shared_ptr<Engine::SipCall> Engine::adopt(std::shared_ptr<SipCall> call) {
+void Engine::adopt(int id, std::shared_ptr<SipCall> call) {
   std::lock_guard lock(_mutex);
-  if (call->snapshot().state != CallStatus::State::ended) _calls[call->getId()] = call;
-  return call;
+  // A call that ended before it could be adopted is not kept: forget() for
+  // it has already run, under this same lock.
+  if (call->snapshot().state != CallStatus::State::ended) _calls[id] = std::move(call);
 }
 
 void Engine::forget(int id) {
@@ -288,43 +344,67 @@ void Engine::forget(int id) {
   // `call` goes here, unless a method on another thread still holds it.
 }
 
-void Engine::report(const CallStatus& call) { _listener.on_call(call); }
+bool Engine::retry_in_plain(int id, const std::string& target) {
+  if (!_plain_account) return false;
+  auto retry = std::make_shared<SipCall>(*this, *_plain_account, id, CallStatus::Direction::outbound, PJSUA_INVALID_ID, target);
+  try {
+    pj::CallOpParam param = audio_only();
+    retry->makeCall(target, param);
+  } catch (const pj::Error&) {
+    return false;
+  }
+  std::shared_ptr<SipCall> refused;
+  {
+    std::lock_guard lock(_mutex);
+    auto found = _calls.find(id);
+    if (found != _calls.end()) refused = std::move(found->second);
+    _calls[id] = retry;
+  }
+  return true;  // `refused`, the caller, may be destroyed on return
+}
 
 void Engine::Account::onIncomingCall(pj::OnIncomingCallParam& prm) {
-  auto adopted = _engine.adopt(std::make_shared<SipCall>(_engine, *this, CallStatus::Direction::inbound, prm.callId));
+  int id;
+  {
+    std::lock_guard lock(_engine._mutex);
+    id = _engine._next_id++;
+  }
+  auto call = std::make_shared<SipCall>(_engine, *this, id, CallStatus::Direction::inbound, prm.callId);
+  _engine.adopt(id, call);
   // Ring at once: answer 180 so the caller hears ringing while the app
   // decides.
   pj::CallOpParam ringing;
   ringing.statusCode = PJSIP_SC_RINGING;
-  adopted->answer(ringing);
+  call->answer(ringing);
 }
 
 int Engine::place_call(const std::string& target) {
   if (!_account) throw std::logic_error("no account is running");
   std::string uri = target.rfind("sip:", 0) == 0 || target.rfind("sips:", 0) == 0 ? target : "sip:" + target + "@" + _domain;
-  auto call = std::make_shared<SipCall>(*this, *_account, CallStatus::Direction::outbound);
-  pj::CallOpParam param(true);
-  param.opt.videoCount = 0;
-  param.opt.textCount = 0;
+  int id;
+  {
+    std::lock_guard lock(_mutex);
+    id = _next_id++;
+  }
+  auto call = std::make_shared<SipCall>(*this, *_account, id, CallStatus::Direction::outbound, PJSUA_INVALID_ID, uri, _plain_account != nullptr);
+  // Adopted before the INVITE goes, under the engine's own id, so a callback
+  // finds it from the first.
+  adopt(id, call);
   try {
+    pj::CallOpParam param = audio_only();
     call->makeCall(uri, param);
   } catch (const pj::Error& error) {
+    forget(id);
     throw std::runtime_error("PJSIP could not place the call: " + error.info());
   }
-  // The id exists only once makeCall has run; a call that ended meanwhile is
-  // not kept (adopt checks under the lock forget takes).
-  int id = call->getId();
-  adopt(call);
   return id;
 }
 
 void Engine::answer(int id) {
   auto call = find(id);
   if (!call) return;
-  pj::CallOpParam param(true);
+  pj::CallOpParam param = audio_only();
   param.statusCode = PJSIP_SC_OK;
-  param.opt.videoCount = 0;
-  param.opt.textCount = 0;
   call->answer(param);
 }
 
@@ -360,10 +440,8 @@ void Engine::set_hold(int id, bool held) {
   if (held) {
     call->setHold(pj::CallOpParam(true));
   } else {
-    pj::CallOpParam param(true);
+    pj::CallOpParam param = audio_only();
     param.opt.flag = PJSUA_CALL_UNHOLD;
-    param.opt.videoCount = 0;
-    param.opt.textCount = 0;
     call->reinvite(param);
   }
 }
@@ -375,7 +453,7 @@ void Engine::set_muted(int id, bool muted) {
 std::optional<CallStatus> Engine::call(int id) const {
   auto call = find(id);
   if (!call) return {};
-  return call->snapshot();
+  return call->status();
 }
 
 MediaStats Engine::media_stats(int id) const {

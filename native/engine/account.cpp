@@ -110,6 +110,24 @@ pj::AccountConfig account_config(const AccountSettings& settings, const std::str
       break;
     }
   }
+
+  // DTLS-SRTP is offered first; SDES is kept so an inbound SDES offer can be
+  // answered encrypted. Optional SRTP answers a plain offer in plain RTP.
+  config.mediaConfig.rtcpMuxEnabled = true;
+  if (settings.media_encryption == MediaEncryption::off) {
+    config.mediaConfig.srtpUse = PJMEDIA_SRTP_DISABLED;
+  } else {
+    config.mediaConfig.srtpUse = settings.media_encryption == MediaEncryption::required ? PJMEDIA_SRTP_MANDATORY : PJMEDIA_SRTP_OPTIONAL;
+    config.mediaConfig.srtpSecureSignaling = 0;
+    config.mediaConfig.srtpOpt.keyings = {PJMEDIA_SRTP_KEYING_DTLS_SRTP, PJMEDIA_SRTP_KEYING_SDES};
+  }
+  return config;
+}
+
+pj::AccountConfig plain_media_config(const AccountSettings& settings, const std::string& password) {
+  pj::AccountConfig config = account_config(settings, password);
+  config.regConfig.registerOnAdd = false;
+  config.mediaConfig.srtpUse = PJMEDIA_SRTP_DISABLED;
   return config;
 }
 

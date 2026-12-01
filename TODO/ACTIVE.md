@@ -28,17 +28,28 @@ PJSIP (section 1). None of it has been on a phone yet.
 [`pjsip-engine.md`](pjsip-engine.md). Steps 1 and 2 are done: PJSIP builds for
 Android, macOS and Linux (`tools/build-pjsip.sh`), and `native/tools/engine_probe.cpp`
 proved plain RTP (Asterisk, and a commodity provider), DTLS-SRTP (Asterisk,
-and through AthenaSIP over TLS); the app drives an `Engine` interface. Step 3 is under way: `native/engine/` registers over UDP, TCP and verified
-TLS, and places, holds, mutes and ends calls (`engine_tests`, 30 of 30
-against the Asterisk fixture, three runs). Next in step 3, in order: the
-media encryption policy (the engine offers plain RTP today, which even the
-fixture's WebRTC endpoint accepted: decide DTLS-SRTP, SDES and plain RTP per
-server and test each), inbound calls (answer and reject, with a second
+and through AthenaSIP over TLS); the app drives an `Engine` interface.
+
+Step 3 is under way: `native/engine/` registers over UDP, TCP and verified
+TLS, places, holds, mutes and ends calls, and applies the maintainer's media
+encryption policy (per account, default preferred: DTLS-SRTP, falling back
+once to plain RTP on 488 under the same call id; required; off), each call
+reporting whether it is encrypted. `engine_tests`: 39 of 39 against the
+Asterisk fixture. Open defects in the engine, to fix before it ships:
+
+- A hold requested during the DTLS handshake (within about a second of
+  answering) stops the handshake for good: PJSIP's re-INVITEs restart SRTP
+  keying and no media ever flows. Defer hold and resume until media flows.
+- Once in four full runs, the TLS-without-CA test registered: probably an
+  already-verified TLS connection from the previous account reused by the
+  next (being traced). A change of trusted CA must take effect at once.
+
+Next in step 3, in order: inbound calls (answer and reject, with a second
 client), DTMF (verified through the fixture's AMI), STUN for the media
 address, then the Node binding so `test:integration` runs on PJSIP, then the
-JNI module. Open: how the engine trusts the system roots
-plus ISRG Root X2 on Android, where OpenSSL cannot read the platform store
-as a file.
+JNI module, and the account form's media encryption setting in the app.
+Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
+where OpenSSL cannot read the platform store as a file.
 The develop build is on a test phone and registers over TLS.
 
 ## Principles

@@ -48,6 +48,7 @@ struct CallStatus {
   bool remote_hold = false;
   bool muted = false;
   bool ended_locally = false;  // we hung up, cancelled or declined
+  bool encrypted = false;      // SRTP keys are in place for the media
 };
 
 struct MediaStats {
@@ -113,8 +114,11 @@ class Engine {
   void report(Registration registration);
   void report(const CallStatus& call);
   std::shared_ptr<SipCall> find(int id) const;
-  std::shared_ptr<SipCall> adopt(std::shared_ptr<SipCall> call);
+  void adopt(int id, std::shared_ptr<SipCall> call);
   void forget(int id);
+  // A preferred-encryption call refused with 488: place it again in plain
+  // RTP under the same id. True when the retry is under way.
+  bool retry_in_plain(int id, const std::string& target);
 
   Listener& _listener;
   mutable std::mutex _mutex;
@@ -122,7 +126,11 @@ class Engine {
   std::string _domain;
   std::unique_ptr<pj::Endpoint> _endpoint;
   std::unique_ptr<Account> _account;
+  // The same identity in plain RTP, unregistered, for preferred-encryption
+  // retries; absent unless the account prefers encryption.
+  std::unique_ptr<Account> _plain_account;
   int _transport_id = -1;
+  int _next_id = 1;  // the engine's own call ids, never reused
   // Live calls. Each is let go in its own DISCONNECTED callback; a method
   // working on one holds it meanwhile.
   std::map<int, std::shared_ptr<SipCall>> _calls;

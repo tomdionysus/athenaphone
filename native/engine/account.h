@@ -28,6 +28,12 @@ struct IceServer {
   std::string credential;
 };
 
+// How media is protected. required: DTLS-SRTP only, so a server that refuses
+// it gets no call. preferred: DTLS-SRTP offered, plain RTP accepted and, when
+// the offer is refused with 488, tried once instead (the call reports it is
+// not encrypted). off: plain RTP.
+enum class MediaEncryption { required, preferred, off };
+
 struct AccountSettings {
   std::string username;
   std::string domain;
@@ -40,6 +46,7 @@ struct AccountSettings {
   unsigned register_expires = 300;
   unsigned keep_alive_interval = 0;  // seconds; 0: PJSIP's default
   std::vector<IceServer> ice_servers;
+  MediaEncryption media_encryption = MediaEncryption::preferred;
 };
 
 // 5060 for UDP and TCP, 5061 for TLS (RFC 3261 19.1.2); WebSocket ports come
@@ -64,5 +71,10 @@ std::string route_uri(const AccountSettings& settings);
 // std::invalid_argument for settings no request could be built from, or a
 // transport the engine does not carry yet.
 pj::AccountConfig account_config(const AccountSettings& settings, const std::string& password);
+
+// The same account for a preferred-encryption call's plain-RTP retry: the
+// same identity, route and credentials, plain RTP, and no registration of its
+// own.
+pj::AccountConfig plain_media_config(const AccountSettings& settings, const std::string& password);
 
 }  // namespace athenaphone::engine
