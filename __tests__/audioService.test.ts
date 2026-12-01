@@ -167,9 +167,17 @@ describe('AudioService', () => {
       expect(AudioService.currentRoute).toBe('earpiece');
     });
 
-    it.todo(
-      'silences a ringback or ringtone still playing when it is stopped before the in-call session started (iOS before CallKit activates audio) - currently stop() returns early and leaves them playing',
-    );
+    it('silences a ringback or ringtone still playing when it is stopped before the in-call session started', () => {
+      // iOS, before CallKit has activated the audio session.
+      AudioService.startRingback();
+      AudioService.startRingtone();
+
+      AudioService.stop();
+
+      expect(icm.stopRingback).toHaveBeenCalledTimes(1);
+      expect(icm.stopRingtone).toHaveBeenCalledTimes(1);
+      expect(icm.stop).not.toHaveBeenCalled();
+    });
   });
 
   describe('tones', () => {

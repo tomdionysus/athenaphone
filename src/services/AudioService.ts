@@ -52,11 +52,13 @@ class AudioServiceImpl {
 
   /** Leave in-call audio mode and restore the normal media routing. */
   stop(playBusyTone = false): void {
+    // Tones can play before the session starts (iOS waits for CallKit), so
+    // they are silenced whether or not it ever did.
+    InCallManager.stopRingtone();
+    InCallManager.stopRingback();
     if (!this.started) {
       return;
     }
-    InCallManager.stopRingtone();
-    InCallManager.stopRingback();
     InCallManager.stop(playBusyTone ? { busytone: '_BUNDLE_' } : undefined);
     InCallManager.stopProximitySensor();
     InCallManager.setKeepScreenOn(false);
