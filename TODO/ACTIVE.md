@@ -68,8 +68,19 @@ WebSocket server, whatever the request's target: the fixture's Asterisk
 answers an INVITE with a Contact the client cannot reach, and the ACK and
 BYE still go over that connection. The account's `wsUri` reaches the engine
 through every binding. `engine_tests`: 100 of 100, one skip (the inbound
-media test, as before); RFC 6455's examples are among them. Not yet on a
-phone, nor against AthenaSIP.
+media test, as before); RFC 6455's examples are among them.
+
+On the phone (release build, PJSIP on, the account switched to WSS for the
+test and back after), against an AthenaSIP node over WSS with its
+certificate verified: REGISTER 200, and four calls with a far end on WSS
+too, each way with DTLS-SRTP and each way in plain RTP, Opus flowing both
+ways in all four. One WebSocket connection carried the whole session.
+
+Found on the way: the JsSIP engine's WSS connection to that node is refused
+at the upgrade, "Expected HTTP 101 response but was '403 Forbidden'", where
+the PJSIP engine's, which sends no Origin, is accepted. Likely the node
+refusing the Origin React Native's WebSocket sends; reported to AthenaSIP.
+It goes when JsSIP does.
 
 The engine is in the app for Android: `native/android/engine_jni.cpp` (JNI,
 events as JSON), the `android/engine` library that builds it with the SDK's
@@ -193,9 +204,9 @@ registered unattended for hours (it did not).
       arriving.
 - [ ] **SIP over WebSocket for PJSIP.** PJSIP has none; write an RFC 7118
       transport before removing JsSIP, so WS and WSS accounts keep working.
-      Written and passing against the fixture (see "Resume here"); left:
-      AthenaSIP's WSS over the Node engine, then the phone. IPv4 only for
-      now: the transport types are registered without IPv6 variants.
+      Written, passing against the fixture, and proven on the phone
+      against AthenaSIP over WSS (see "Resume here"). IPv4 only for now:
+      the transport types are registered without IPv6 variants.
 - [ ] **WebRTC servers keep working** via PJSIP's ICE and DTLS-SRTP.
 - [ ] **Rebuild on PJSIP:** video and its native view, the SIP trace and
       media stats, the 488-before-ringing check and end reasons.
