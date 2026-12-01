@@ -109,6 +109,7 @@ class Engine {
  private:
   class Account;
   class SipCall;
+  class SipEndpoint;
   friend class Account;
   friend class SipCall;
   void report(Registration registration);
@@ -126,7 +127,7 @@ class Engine {
   mutable std::mutex _mutex;
   Registration _registration;
   std::string _domain;
-  std::unique_ptr<pj::Endpoint> _endpoint;
+  std::unique_ptr<SipEndpoint> _endpoint;
   std::unique_ptr<Account> _account;
   // The same identity in plain RTP, unregistered, for preferred-encryption
   // retries; absent unless the account prefers encryption.

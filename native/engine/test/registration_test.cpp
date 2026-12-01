@@ -120,6 +120,24 @@ TEST_F(RegistrationTest, RefusesTlsWhenTheServersCaIsNotTrusted) {
   EXPECT_FALSE(recorder->wait_for(State::registered, 1s));
 }
 
+// A change of trusted CA takes effect at once: a TLS connection verified
+// under the previous account's CA is never carried over to the next account.
+TEST_F(RegistrationTest, ANewAccountNeverInheritsAConnectionVerifiedUnderTheOldCa) {
+  std::string ca = fixture::ca();
+  ASSERT_FALSE(ca.empty());
+  for (int round = 0; round < 5; ++round) {
+    recorder->clear();
+    engine->start(fixture::account(Transport::tls), "athenaphone", ca);
+    ASSERT_TRUE(recorder->wait_for(State::registered)) << "round " << round;
+    engine->stop();
+    recorder->clear();
+    engine->start(fixture::account(Transport::tls), "athenaphone");
+    EXPECT_TRUE(recorder->wait_for(State::failed)) << "round " << round;
+    EXPECT_FALSE(recorder->wait_for(State::registered, 1s)) << "registered without the CA in round " << round;
+    engine->stop();
+  }
+}
+
 TEST_F(RegistrationTest, ReportsAWrongPasswordAsAFailureWith401) {
   engine->start(fixture::account(Transport::tcp), "wrong-password");
   auto failed = recorder->wait_for(State::failed);

@@ -9,6 +9,7 @@
 
 #include <pjmedia/transport_srtp.h>
 
+#include <set>
 #include <stdexcept>
 
 namespace athenaphone::engine {
@@ -98,6 +99,42 @@ struct KeysReady {
 };
 
 }  // namespace
+
+// PJSIP's endpoint, keeping hold of every connection it opens (TCP, TLS), so
+// that stop() can shut them down: left open, a TLS connection verified under
+// one account's CA could carry the next account's requests, whatever that
+// account trusts.
+class Engine::SipEndpoint : public pj::Endpoint {
+ public:
+  void onTransportState(const pj::OnTransportStateParam& prm) override {
+    auto* transport = static_cast<pjsip_transport*>(prm.hnd);
+    if (!transport || !(transport->flag & PJSIP_TRANSPORT_RELIABLE)) return;
+    std::lock_guard lock(_mutex);
+    if (prm.state == PJSIP_TP_STATE_CONNECTED) {
+      if (_connections.insert(transport).second) pjsip_transport_add_ref(transport);
+    } else if (prm.state == PJSIP_TP_STATE_DISCONNECTED || prm.state == PJSIP_TP_STATE_SHUTDOWN) {
+      if (_connections.erase(transport)) pjsip_transport_dec_ref(transport);
+    }
+  }
+
+  // Shuts every open connection down. PJSIP reports state from inside the
+  // shutdown, so it runs outside the lock, on connections already let go.
+  void shut_connections() {
+    std::set<pjsip_transport*> connections;
+    {
+      std::lock_guard lock(_mutex);
+      connections.swap(_connections);
+    }
+    for (pjsip_transport* transport : connections) {
+      pjsip_transport_shutdown(transport);
+      pjsip_transport_dec_ref(transport);
+    }
+  }
+
+ private:
+  std::mutex _mutex;
+  std::set<pjsip_transport*> _connections;
+};
 
 class Engine::Account : public pj::Account {
  public:
@@ -347,7 +384,7 @@ class Engine::SipCall : public pj::Call {
   pjmedia_transport* _watched = nullptr;
 };
 
-Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener), _endpoint(std::make_unique<pj::Endpoint>()) {
+Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener), _endpoint(std::make_unique<SipEndpoint>()) {
   try {
     _endpoint->libCreate();
     pj::EpConfig config;
@@ -420,6 +457,7 @@ void Engine::stop() {
   calls.clear();
   _plain_account.reset();
   _account.reset();
+  _endpoint->shut_connections();
   if (_transport_id >= 0) {
     try {
       _endpoint->transportClose(_transport_id);

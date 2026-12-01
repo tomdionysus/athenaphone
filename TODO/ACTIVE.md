@@ -35,11 +35,8 @@ TLS, places, holds, mutes and ends calls, and applies the maintainer's media
 encryption policy (per account, default preferred: DTLS-SRTP, falling back
 once to plain RTP on 488 under the same call id; required; off), each call
 reporting whether it is encrypted. `engine_tests`: 39 of 39 against the
-Asterisk fixture. Open defects in the engine, to fix before it ships:
+Asterisk fixture. Open defects in the engine, to fix before it ships: none known.
 
-- Once in four full runs, the TLS-without-CA test registered: probably an
-  already-verified TLS connection from the previous account reused by the
-  next (being traced). A change of trusted CA must take effect at once.
 
 Inbound calls work: ring, answer, the caller's BYE, 486 and 603. An answered
 call's DTLS-SRTP media needs the fixture without Docker Desktop's NAT (the
