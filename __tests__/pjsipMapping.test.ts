@@ -96,6 +96,20 @@ describe('accountSettings', () => {
     });
   });
 
+  it("gives a WebSocket account's URI to the engine, and no other account's", () => {
+    const wsUri = ' wss://pbx.example.com:8089/ws ';
+    expect(
+      accountSettings({ ...account, transport: 'wss', wsUri }).websocketUri,
+    ).toBe('wss://pbx.example.com:8089/ws');
+    expect(
+      accountSettings({ ...account, transport: 'ws', wsUri: 'ws://p/ws' })
+        .websocketUri,
+    ).toBe('ws://p/ws');
+    expect(
+      accountSettings({ ...account, transport: 'tls', wsUri }).websocketUri,
+    ).toBeUndefined();
+  });
+
   it('gives the engine one ICE server per URI, each with its credentials', () => {
     const settings = accountSettings(account, [
       { urls: 'stun:stun.example.com' },

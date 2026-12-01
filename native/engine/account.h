@@ -40,6 +40,9 @@ struct AccountSettings {
   std::string authorization_user;  // empty: the username
   std::string display_name;
   Transport transport = Transport::udp;
+  // ws://host[:port]/path or wss://...: where a WebSocket account connects.
+  // Required for ws and wss, unused otherwise.
+  std::string websocket_uri;
   std::string server;  // empty: the domain
   int port = 0;        // 0: the transport's default
   std::string outbound_proxy;
@@ -49,8 +52,9 @@ struct AccountSettings {
   MediaEncryption media_encryption = MediaEncryption::preferred;
 };
 
-// 5060 for UDP and TCP, 5061 for TLS (RFC 3261 19.1.2); WebSocket ports come
-// from the URI.
+// 5060 for UDP and TCP, 5061 for TLS (RFC 3261 19.1.2); 80 and 443 for WS
+// and WSS, their URI schemes' (RFC 6455 section 3), since RFC 7118 gives
+// SIP none of its own.
 int default_port(Transport transport);
 
 // The address of record, with the display name when there is one:
@@ -64,12 +68,14 @@ std::string registrar_uri(const AccountSettings& settings);
 // The loose route every request takes to the server: the outbound proxy if
 // set, else the server, at its port, with the transport and lr parameters.
 // Empty when neither a server, a port nor a proxy is set, so requests follow
-// the domain itself.
+// the domain itself. A WebSocket account without a proxy routes to its
+// WebSocket URI's host and port (RFC 7118 section 5).
 std::string route_uri(const AccountSettings& settings);
 
 // The PJSIP account configuration for these settings. Throws
-// std::invalid_argument for settings no request could be built from, or a
-// transport the engine does not carry yet.
+// std::invalid_argument for settings no request could be built from: no
+// username or domain, or a WebSocket account without a ws:// or wss:// URI
+// matching its transport.
 pj::AccountConfig account_config(const AccountSettings& settings, const std::string& password);
 
 // The STUN servers among the account's ICE servers, as host:port (the port

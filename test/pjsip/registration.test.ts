@@ -18,7 +18,7 @@ import {
 /**
  * Registration against the Asterisk fixture through the PJSIP engine, the
  * scenarios `test:integration` runs on JsSIP (RFC 3261 section 10): 200 on
- * every transport the engine carries, a 401 for a wrong password reported as a
+ * every transport, WebSocket included (RFC 7118), a 401 for a wrong password reported as a
  * failure, a server that is not there reported without throwing, and an
  * unregistration.
  */
@@ -89,8 +89,29 @@ describe('registration through the PJSIP engine', () => {
     },
   );
 
-  it.todo(
-    'registers over ws and wss (the engine has no WebSocket transport yet)',
+  maybeIt('registers over ws (RFC 7118)', async () => {
+    recorded.engine.start(
+      { ...account('ws'), websocketUri: `ws://${FIXTURE_HOST}:8088/ws` },
+      FIXTURE_PASSWORD,
+      null,
+    );
+    await waitFor(() => reached('registered'), 'ws registration', 15_000);
+    expect(recorded.engine.registration().statusCode).toBe(200);
+  });
+
+  maybeIt(
+    'registers over wss, verifying the fixture against its CA',
+    async () => {
+      const ca = fixtureCaPem();
+      expect(ca).toBeDefined();
+      recorded.engine.start(
+        { ...account('wss'), websocketUri: `wss://${FIXTURE_HOST}:8089/ws` },
+        FIXTURE_PASSWORD,
+        ca!,
+      );
+      await waitFor(() => reached('registered'), 'wss registration', 15_000);
+      expect(recorded.engine.registration().statusCode).toBe(200);
+    },
   );
 
   maybeIt('reports a wrong password as a 401 failure', async () => {

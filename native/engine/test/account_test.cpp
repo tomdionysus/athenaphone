@@ -160,9 +160,47 @@ TEST(Account, RefusesAnAccountWithoutAUserOrDomain) {
   EXPECT_THROW(account_config(s, "secret"), std::invalid_argument);
 }
 
-TEST(Account, RefusesWebSocketTransportsUntilTheEngineCarriesThem) {
+TEST(Account, RefusesAWebSocketAccountWithoutAWebSocketUri) {
   EXPECT_THROW(account_config(settings(Transport::ws), "secret"), std::invalid_argument);
   EXPECT_THROW(account_config(settings(Transport::wss), "secret"), std::invalid_argument);
+}
+
+// RFC 7118: the transport parameter is "ws" or "wss" (section 7), and a
+// client sends everything over its one WebSocket connection, so requests
+// route to the WebSocket server's host and port.
+AccountSettings websocket(Transport transport, const std::string& uri) {
+  AccountSettings s = settings(transport);
+  s.websocket_uri = uri;
+  return s;
+}
+
+TEST(Account, DefaultPortsAre80And443ForWebSocket) {
+  EXPECT_EQ(default_port(Transport::ws), 80);
+  EXPECT_EQ(default_port(Transport::wss), 443);
+}
+
+TEST(Account, AWebSocketAccountRegistersWithTheTransportParameter) {
+  EXPECT_EQ(registrar_uri(websocket(Transport::ws, "ws://pbx.example.com:8088/ws")), "sip:example.com;transport=ws");
+  EXPECT_EQ(registrar_uri(websocket(Transport::wss, "wss://pbx.example.com/ws")), "sip:example.com;transport=wss");
+}
+
+TEST(Account, AWebSocketAccountRoutesToItsWebSocketServer) {
+  EXPECT_EQ(route_uri(websocket(Transport::ws, "ws://pbx.example.com:8088/ws")), "<sip:pbx.example.com:8088;transport=ws;lr>");
+  EXPECT_EQ(route_uri(websocket(Transport::wss, "wss://pbx.example.com/ws")), "<sip:pbx.example.com:443;transport=wss;lr>");
+  EXPECT_EQ(route_uri(websocket(Transport::wss, "wss://[2001:db8::1]:7443/")), "<sip:[2001:db8::1]:7443;transport=wss;lr>");
+}
+
+TEST(Account, AnOutboundProxyTakesPrecedenceOverTheWebSocketServer) {
+  AccountSettings s = websocket(Transport::wss, "wss://pbx.example.com/ws");
+  s.outbound_proxy = "proxy.example.com:7443";
+  EXPECT_EQ(route_uri(s), "<sip:proxy.example.com:7443;transport=wss;lr>");
+}
+
+TEST(Account, RefusesAWebSocketUriWhoseSchemeIsNotTheTransports) {
+  EXPECT_THROW(account_config(websocket(Transport::wss, "ws://pbx.example.com/ws"), "secret"), std::invalid_argument);
+  EXPECT_THROW(account_config(websocket(Transport::ws, "wss://pbx.example.com/ws"), "secret"), std::invalid_argument);
+  EXPECT_THROW(account_config(websocket(Transport::wss, "https://pbx.example.com/ws"), "secret"), std::invalid_argument);
+  EXPECT_NO_THROW(account_config(websocket(Transport::wss, "wss://pbx.example.com/ws"), "secret"));
 }
 
 // Media encryption (the maintainer's policy, TODO/pjsip-engine.md): DTLS-SRTP

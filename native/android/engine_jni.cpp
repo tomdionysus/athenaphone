@@ -230,7 +230,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_native
 
 extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeStart(JNIEnv* env, jobject, jstring username, jstring domain,
                                                                                       jstring authorization_user, jstring display_name, jstring transport,
-                                                                                      jstring server, jint port, jstring outbound_proxy, jint register_expires,
+                                                                                      jstring websocket_uri, jstring server, jint port, jstring outbound_proxy,
+                                                                                      jint register_expires,
                                                                                       jint keep_alive_interval, jstring media_encryption,
                                                                                       jobjectArray ice_servers, jstring password, jstring ca_pem) {
   AccountSettings settings;
@@ -239,6 +240,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_native
   settings.authorization_user = string_of(env, authorization_user);
   settings.display_name = string_of(env, display_name);
   settings.transport = transport_of(string_of(env, transport));
+  settings.websocket_uri = string_of(env, websocket_uri);
   settings.server = string_of(env, server);
   settings.port = port;
   settings.outbound_proxy = string_of(env, outbound_proxy);

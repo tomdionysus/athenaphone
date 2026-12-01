@@ -9,6 +9,8 @@
 
 #include <pjmedia/transport_srtp.h>
 
+#include "engine/websocket.h"
+
 #include <set>
 #include <stdexcept>
 
@@ -420,6 +422,7 @@ Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener),
       pj_log_set_log_func(&forward_log);
     }
     _endpoint->libStart();
+    websocket::register_transports(pjsua_get_pjsip_endpt());
     if (options.null_audio) _endpoint->audDevManager().setNullDev();
     set_codec_order(*_endpoint);
   } catch (const pj::Error& error) {
@@ -440,14 +443,28 @@ void Engine::start(const AccountSettings& settings, const std::string& password,
   pj::AccountConfig config = account_config(settings, password);
   stop();
   try {
-    pj::TransportConfig transport;
-    transport.port = 0;
-    if (settings.transport == Transport::tls) {
-      transport.tlsConfig.CaBuf = ca_pem;
-      transport.tlsConfig.verifyServer = true;
+    if (settings.transport == Transport::ws || settings.transport == Transport::wss) {
+      // The WebSocket factories are always there; the account says where
+      // they connect and what they trust, and PJSIP opens the connection
+      // when the first request goes.
+      websocket::set_target(*websocket::parse_uri(settings.websocket_uri), ca_pem);
+      // pjsua adds no account until it has a transport of its own: one on
+      // loopback, which the account is not bound to and nothing outside
+      // this host can reach.
+      pj::TransportConfig anchor;
+      anchor.port = 0;
+      anchor.boundAddress = "127.0.0.1";
+      _transport_id = _endpoint->transportCreate(PJSIP_TRANSPORT_TCP, anchor);
+    } else {
+      pj::TransportConfig transport;
+      transport.port = 0;
+      if (settings.transport == Transport::tls) {
+        transport.tlsConfig.CaBuf = ca_pem;
+        transport.tlsConfig.verifyServer = true;
+      }
+      _transport_id = _endpoint->transportCreate(transport_type(settings.transport), transport);
+      config.sipConfig.transportId = _transport_id;
     }
-    _transport_id = _endpoint->transportCreate(transport_type(settings.transport), transport);
-    config.sipConfig.transportId = _transport_id;
     // This account's STUN servers set the media's public address, resolved
     // now so the first call already has it. PJSIP refuses an empty list; an
     // account with none turns STUN off for its media instead.

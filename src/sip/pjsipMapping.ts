@@ -43,6 +43,10 @@ export function accountSettings(
     username: account.username,
     domain: account.domain,
     transport: account.transport,
+    websocketUri:
+      account.transport === 'ws' || account.transport === 'wss'
+        ? optional(account.wsUri)
+        : undefined,
     authorizationUser: optional(account.authorizationUser),
     displayName: optional(account.displayName),
     server: optional(account.server),

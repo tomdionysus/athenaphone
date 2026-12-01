@@ -31,6 +31,7 @@ class PjsipEngine(private val sink: (event: String, json: String) -> Unit) {
     authorizationUser: String?,
     displayName: String?,
     transport: String,
+    websocketUri: String?,
     server: String?,
     port: Int,
     outboundProxy: String?,

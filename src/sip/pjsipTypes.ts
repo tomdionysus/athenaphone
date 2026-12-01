@@ -51,6 +51,8 @@ export interface PjsipAccountSettings {
   username: string;
   domain: string;
   transport: 'udp' | 'tcp' | 'tls' | 'ws' | 'wss';
+  /** ws:// or wss:// URI; required for the ws and wss transports. */
+  websocketUri?: string;
   authorizationUser?: string;
   displayName?: string;
   server?: string;

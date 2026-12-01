@@ -9,6 +9,8 @@
 
 #include <stdexcept>
 
+#include "engine/websocket.h"
+
 namespace athenaphone::engine {
 namespace {
 
@@ -18,6 +20,10 @@ const char* transport_param(Transport transport) {
       return ";transport=tcp";
     case Transport::tls:
       return ";transport=tls";
+    case Transport::ws:
+      return ";transport=ws";
+    case Transport::wss:
+      return ";transport=wss";
     default:
       return "";
   }
@@ -47,7 +53,9 @@ void validate(const AccountSettings& settings) {
   if (settings.username.empty()) throw std::invalid_argument("account has no username");
   if (settings.domain.empty()) throw std::invalid_argument("account has no domain");
   if (settings.transport == Transport::ws || settings.transport == Transport::wss) {
-    throw std::invalid_argument("WebSocket transports are not carried by this engine yet");
+    auto uri = websocket::parse_uri(settings.websocket_uri);
+    if (!uri) throw std::invalid_argument("a WebSocket account needs a ws:// or wss:// URI");
+    if (uri->secure != (settings.transport == Transport::wss)) throw std::invalid_argument("the WebSocket URI's scheme does not match the transport");
   }
 }
 
@@ -65,7 +73,18 @@ void apply_turn(const IceServer& server, pj::AccountNatConfig& nat) {
 
 }  // namespace
 
-int default_port(Transport transport) { return transport == Transport::tls ? 5061 : 5060; }
+int default_port(Transport transport) {
+  switch (transport) {
+    case Transport::tls:
+      return 5061;
+    case Transport::ws:
+      return 80;
+    case Transport::wss:
+      return 443;
+    default:
+      return 5060;
+  }
+}
 
 std::string address_of_record(const AccountSettings& settings) {
   std::string uri = "sip:" + settings.username + "@" + settings.domain;
@@ -80,6 +99,11 @@ std::string route_uri(const AccountSettings& settings) {
     std::string proxy =
         has_port(settings.outbound_proxy) ? settings.outbound_proxy : host(settings.outbound_proxy) + ":" + std::to_string(default_port(settings.transport));
     return "<sip:" + proxy + transport_param(settings.transport) + ";lr>";
+  }
+  if (settings.transport == Transport::ws || settings.transport == Transport::wss) {
+    auto uri = websocket::parse_uri(settings.websocket_uri);
+    if (!uri) return {};
+    return "<sip:" + host(uri->host) + ":" + std::to_string(uri->port) + transport_param(settings.transport) + ";lr>";
   }
   if (settings.server.empty() && settings.port == 0) return {};
   std::string name = settings.server.empty() ? settings.domain : settings.server;

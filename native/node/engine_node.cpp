@@ -314,6 +314,7 @@ napi_value start(napi_env env, napi_callback_info info) {
     settings.authorization_user = string_property(env, s, "authorizationUser");
     settings.display_name = string_property(env, s, "displayName");
     settings.transport = transport_of(string_property(env, s, "transport", "udp"));
+    settings.websocket_uri = string_property(env, s, "websocketUri");
     settings.server = string_property(env, s, "server");
     settings.port = static_cast<int>(number_property(env, s, "port", 0));
     settings.outbound_proxy = string_property(env, s, "outboundProxy");

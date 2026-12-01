@@ -87,6 +87,7 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
       settings.getString("authorizationUser"),
       settings.getString("displayName"),
       transport,
+      settings.getString("websocketUri"),
       settings.getString("server"),
       if (settings.hasKey("port") && !settings.isNull("port")) settings.getInt("port") else 0,
       settings.getString("outboundProxy"),
