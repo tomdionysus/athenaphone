@@ -25,6 +25,7 @@ import {
   Vibration,
   type PanResponderCallbacks,
 } from 'react-native';
+import { Path } from 'react-native-svg';
 import ReactTestRenderer, {
   act,
   type ReactTestInstance,
@@ -34,7 +35,7 @@ import ReactTestRenderer, {
 import { ActionButton } from '../src/components/ActionButton';
 import { DialogHost } from '../src/components/DialogHost';
 import { Dialpad } from '../src/components/Dialpad';
-import { MicIcon } from '../src/components/Icons';
+import { MicIcon, PhoneDownIcon, PhoneIcon } from '../src/components/Icons';
 import { FormModal, PromptModal } from '../src/components/PromptModal';
 import { RegistrationBanner } from '../src/components/RegistrationBanner';
 import { Row } from '../src/components/Row';
@@ -201,6 +202,23 @@ describe('ActionButton', () => {
     expect(byLabel(root, 'Unmute').props.accessibilityState).toEqual(
       expect.objectContaining({ selected: true }),
     );
+  });
+});
+
+// Icons
+
+describe('the call icons', () => {
+  const strokes = (root: ReactTestInstance) =>
+    root.findAllByType(Path).map(node => node.props);
+
+  it('draws end call as the call handset itself, laid down', () => {
+    const call = strokes(render(<PhoneIcon />).root);
+    const end = strokes(render(<PhoneDownIcon color="red" />).root);
+    expect(end).toHaveLength(1);
+    expect(end[0].d).toBe(call[0].d);
+    expect(end[0].transform).toBe('rotate(135 12 12)');
+    expect(end[0].stroke).toBe('red');
+    expect(end[0].strokeWidth).toBe(call[0].strokeWidth);
   });
 });
 

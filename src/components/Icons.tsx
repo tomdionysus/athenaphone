@@ -66,14 +66,30 @@ export const SettingsIcon = icon(
 
 // ------------------------------------------------------------------ calls
 
+const HANDSET =
+  'M6.6 3.5 4.2 6a2 2 0 0 0-.4 2.2c1 2.4 2.6 4.6 4.5 6.5s4.1 3.5 6.5 4.5a2 2 0 0 0 2.2-.4l2.5-2.4a1 1 0 0 0 0-1.4l-3-2.4a1 1 0 0 0-1.3 0l-1.5 1.2a14 14 0 0 1-5-5l1.2-1.5a1 1 0 0 0 0-1.3L8 3.5a1 1 0 0 0-1.4 0z';
+
 /** The handset, tilted as it is on every phone since 1993. */
-export const PhoneIcon = icon(
-  'M6.6 3.5 4.2 6a2 2 0 0 0-.4 2.2c1 2.4 2.6 4.6 4.5 6.5s4.1 3.5 6.5 4.5a2 2 0 0 0 2.2-.4l2.5-2.4a1 1 0 0 0 0-1.4l-3-2.4a1 1 0 0 0-1.3 0l-1.5 1.2a14 14 0 0 1-5-5l1.2-1.5a1 1 0 0 0 0-1.3L8 3.5a1 1 0 0 0-1.4 0z',
-);
-/** The same handset, turned down. */
-export const PhoneDownIcon = icon(
-  'M3 14.5c5-4 13-4 18 0M8 12.8 6.4 15 3 14.5M16 12.8l1.6 2.2 3.4-.5M3 6l18 12',
-);
+export const PhoneIcon = icon(HANDSET);
+
+/**
+ * The same handset laid down, earpiece and mouthpiece pointing to the
+ * floor: the end-call glyph every phone uses.
+ */
+export function PhoneDownIcon({ size = 24, color = colors.text }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d={HANDSET}
+        transform="rotate(135 12 12)"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
 export const MicIcon = icon(
   'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM5 12a7 7 0 0 0 14 0M12 19v2',
 );
