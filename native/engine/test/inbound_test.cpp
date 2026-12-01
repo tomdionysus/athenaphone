@@ -84,11 +84,12 @@ class Recorder : public Listener {
   std::vector<CallStatus> _calls;
 };
 
-// Runs engine-probe as 1002 calling 1001, and returns everything it printed.
-std::future<std::string> call_from_1002(int seconds) {
-  return std::async(std::launch::async, [seconds] {
-    std::string command = std::string(ENGINE_PROBE_PATH) + " --server " + fixture::server() +
-                          " --transport tcp --user 1002 --password athenaphone --call 1001 --srtp dtls --seconds " + std::to_string(seconds) + " 2>&1";
+// Runs engine-probe as 1002 calling `target`, and returns everything it
+// printed.
+std::future<std::string> call_from_1002(int seconds, const std::string& target = "1001") {
+  return std::async(std::launch::async, [seconds, target] {
+    std::string command = std::string(ENGINE_PROBE_PATH) + " --server " + fixture::server() + " --transport tcp --user 1002 --password athenaphone --call " +
+                          target + " --srtp dtls --seconds " + std::to_string(seconds) + " 2>&1";
     std::string output;
     if (FILE* pipe = ::popen(command.c_str(), "r")) {
       std::array<char, 512> buffer;
@@ -204,6 +205,67 @@ TEST_F(InboundTest, ADeclineIsSentAs603AndRefusesTheCaller) {
   EXPECT_TRUE(ended->ended_locally);
   std::string output = caller.get();
   EXPECT_NE(output.find("answered=0"), std::string::npos) << output;
+}
+
+// The account's media policy decides an inbound offer before anything rings
+// (RFC 3264 section 6: an offer that cannot be accepted is refused, here with
+// 488 Not Acceptable Here, RFC 3261 21.4.26). The fixture offers plain RTP to
+// 1003, its endpoint without WebRTC, whoever calls it.
+class InboundPolicyTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    if (!fixture::reachable()) GTEST_SKIP() << "the Asterisk fixture is not reachable at " << fixture::server();
+  }
+
+  // Registers 1003 under `policy`, has 1002 call it, and reports what the
+  // app saw and whether the engine answered 488.
+  struct Outcome {
+    std::optional<CallStatus> rang;
+    bool refused_with_488 = false;
+  };
+
+  Outcome offer_plain_rtp_to(MediaEncryption policy) {
+    std::mutex mutex;
+    bool refused = false;
+    EngineOptions options{.log_level = 4, .null_audio = true, .log_sink = [&](int, std::string_view line) {
+                            if (line.find("TX ") != std::string_view::npos && line.find("Response msg 488/INVITE") != std::string_view::npos) {
+                              std::lock_guard lock(mutex);
+                              refused = true;
+                            }
+                          }};
+    Recorder recorder;
+    Outcome outcome;
+    {
+      Engine engine(recorder, options);
+      AccountSettings settings = fixture::account(Transport::tcp, "1003");
+      settings.media_encryption = policy;
+      engine.start(settings, "athenaphone");
+      if (!recorder.wait_registered()) {
+        ADD_FAILURE() << "1003 did not register";
+        return outcome;
+      }
+      auto caller = call_from_1002(1, "1003");
+      outcome.rang = recorder.wait_for([](const CallStatus& call) { return call.direction == CallStatus::Direction::inbound; }, 8s);
+      engine.hangup_all();
+      caller.get();
+    }
+    std::lock_guard lock(mutex);
+    outcome.refused_with_488 = refused;
+    return outcome;
+  }
+};
+
+TEST_F(InboundPolicyTest, RequiredRefusesAPlainOfferWith488BeforeItRings) {
+  Outcome outcome = offer_plain_rtp_to(MediaEncryption::required);
+  EXPECT_TRUE(outcome.refused_with_488);
+  EXPECT_FALSE(outcome.rang) << "the app was told of a call it could not take";
+}
+
+TEST_F(InboundPolicyTest, PreferredRingsForAPlainOffer) {
+  Outcome outcome = offer_plain_rtp_to(MediaEncryption::preferred);
+  EXPECT_FALSE(outcome.refused_with_488);
+  ASSERT_TRUE(outcome.rang);
+  EXPECT_EQ(outcome.rang->state, CallState::ringing);
 }
 
 }  // namespace
