@@ -74,7 +74,7 @@ const char* name_of(CallStatus::State state) {
 
 std::string json_of(const Registration& r) {
   std::ostringstream out;
-  out << R"({"state":")" << name_of(r.state) << R"(","statusCode":)" << r.status_code << R"(,"reason":")" << escaped(r.reason) << "\"}";
+  out << R"({"state":")" << name_of(r.state) << R"(","statusCode":)" << r.status_code << R"(,"reason":")" << escaped(r.reason) << R"(","retryAfter":)" << r.retry_after << "}";
   return out.str();
 }
 

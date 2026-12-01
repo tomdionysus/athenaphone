@@ -31,7 +31,7 @@ import type {
   PjsipRegistration,
 } from './pjsipTypes';
 import { bareUri } from '../utils/sipUri';
-import { registrationHalt } from './registrationHalt';
+import { registrationHalt, type RegistrationHalt } from './registrationHalt';
 
 /** The engine's settings for `account`, with the ICE servers to use. */
 export function accountSettings(
@@ -114,12 +114,30 @@ export function registrationStatus(
   if (reported.state === 'registered') {
     status.registeredAt = now;
   } else if (reported.state === 'failed') {
-    status.reason =
-      registrationHalt(reported.statusCode, undefined)?.reason ??
-      (reported.reason || 'Registration failed');
+    const halt = haltFor(reported, now);
+    status.reason = halt?.reason ?? (reported.reason || 'Registration failed');
+    status.retryAt = halt?.retryAt;
     status.registeredAt = previous.registeredAt;
   }
   return status;
+}
+
+/**
+ * Whether a failed registration should stop the client registering, and
+ * until when (registrationHalt.ts): the same rule the JsSIP engine follows.
+ */
+export function haltFor(
+  reported: PjsipRegistration,
+  now = Date.now(),
+): RegistrationHalt | undefined {
+  if (reported.state !== 'failed') {
+    return undefined;
+  }
+  const retryAfter =
+    reported.retryAfter !== undefined && reported.retryAfter >= 0
+      ? String(reported.retryAfter)
+      : undefined;
+  return registrationHalt(reported.statusCode, retryAfter, now);
 }
 
 /**

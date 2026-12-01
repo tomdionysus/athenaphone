@@ -17,6 +17,7 @@ import {
   callState,
   dtmfMethod,
   endReason,
+  haltFor,
   registrationStatus,
   remoteParty,
 } from '../src/sip/pjsipMapping';
@@ -230,6 +231,31 @@ describe('registrationStatus', () => {
         { state: 'registering' },
       ),
     ).toEqual({ state: 'failed', reason: 'Registration failed' });
+  });
+
+  it("waits out a 403's Retry-After (RFC 3261 20.33), and only a 403's", () => {
+    const forbidden = {
+      state: 'failed' as const,
+      statusCode: 403,
+      reason: 'Forbidden',
+    };
+    expect(
+      registrationStatus(
+        { ...forbidden, retryAfter: 30 },
+        { state: 'registering' },
+        1_000,
+      ),
+    ).toMatchObject({
+      reason: 'Refused by the server; retrying in 30 s',
+      retryAt: 31_000,
+    });
+    expect(haltFor({ ...forbidden, retryAfter: -1 })?.retryAt).toBeUndefined();
+    expect(
+      haltFor({ ...forbidden, statusCode: 503, retryAfter: 30 }),
+    ).toBeUndefined();
+    expect(
+      haltFor({ state: 'registered', statusCode: 200, reason: 'OK' }),
+    ).toBeUndefined();
   });
 
   it('reports an unregistration as nothing more', () => {

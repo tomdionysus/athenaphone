@@ -246,6 +246,112 @@ describe('PjsipClient registration', () => {
   });
 });
 
+/**
+ * A failed REGISTER that more attempts would only repeat stops the client
+ * registering, as on the JsSIP engine (registrationHalt.ts): refused
+ * credentials (401, 407) and a 403 stop it until the account is edited; a 403
+ * with Retry-After (RFC 3261 20.33) is waited out. PJSIP retries by itself,
+ * so the engine's account is dropped.
+ */
+describe('PjsipClient registration halts', () => {
+  beforeEach(() => jest.useFakeTimers({ doNotFake: ['setImmediate'] }));
+  afterEach(() => jest.useRealTimers());
+
+  const failed = (statusCode: number, retryAfter = -1) => ({
+    state: 'failed',
+    statusCode,
+    reason: 'Refused',
+    retryAfter,
+  });
+
+  it.each([401, 407])(
+    'stops for good when the credentials are refused (%i)',
+    async statusCode => {
+      const { binding, client, emit } = await started();
+      emit('registration', failed(statusCode));
+      await flush();
+      expect(binding.stop).toHaveBeenCalledTimes(1);
+      expect(client.registrationStatus).toMatchObject({
+        state: 'failed',
+        reason: 'Username or password refused',
+        retryAt: undefined,
+      });
+      jest.advanceTimersByTime(24 * 60 * 60 * 1000);
+      expect(binding.start).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('stops for good on a 403 without Retry-After', async () => {
+    const { binding, client, emit } = await started();
+    emit('registration', failed(403));
+    await flush();
+    expect(binding.stop).toHaveBeenCalledTimes(1);
+    expect(client.registrationStatus.reason).toBe(
+      'Refused by the server (403)',
+    );
+    jest.advanceTimersByTime(24 * 60 * 60 * 1000);
+    expect(binding.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits out a 403 with Retry-After, then registers again', async () => {
+    const { binding, client, emit } = await started();
+    const now = Date.now();
+    emit('registration', failed(403, 30));
+    await flush();
+    expect(binding.stop).toHaveBeenCalledTimes(1);
+    expect(client.registrationStatus.reason).toBe(
+      'Refused by the server; retrying in 30 s',
+    );
+    expect(client.registrationStatus.retryAt).toBeGreaterThanOrEqual(
+      now + 30_000,
+    );
+    jest.advanceTimersByTime(29_000);
+    expect(binding.start).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(1_000);
+    await flush();
+    expect(binding.start).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([408, 480, 500, 503, 0])(
+    'leaves a failure it may get past to the engine (%i)',
+    async statusCode => {
+      const { binding, client, emit } = await started();
+      emit('registration', failed(statusCode));
+      await flush();
+      expect(binding.stop).not.toHaveBeenCalled();
+      expect(client.registrationStatus.retryAt).toBeUndefined();
+    },
+  );
+
+  it('does not cut off a call in progress: the halt waits for it to end', async () => {
+    const { binding, client, emit } = await started();
+    await client.placeCall('100');
+    emit('call', report({ state: 'active', statusCode: 200 }));
+    emit('registration', failed(401));
+    await flush();
+    expect(binding.stop).not.toHaveBeenCalled();
+    emit('call', report({ state: 'ended', statusCode: 200 }));
+    await flush();
+    expect(binding.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets a pending retry when stopped or started afresh', async () => {
+    const { binding, client, emit } = await started();
+    emit('registration', failed(403, 30));
+    await client.start(account, 'secret');
+    expect(binding.start).toHaveBeenCalledTimes(2);
+    jest.advanceTimersByTime(60_000);
+    await flush();
+    expect(binding.start).toHaveBeenCalledTimes(2);
+
+    emit('registration', failed(403, 30));
+    await client.stop();
+    jest.advanceTimersByTime(60_000);
+    await flush();
+    expect(binding.start).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('PjsipClient outbound calls', () => {
   it('dials the full URI and tracks the call by its own id', async () => {
     const { binding, client, of } = await started();

@@ -32,6 +32,9 @@ struct Registration {
   State state = State::unregistered;
   int status_code = 0;  // the last REGISTER's final response; 0 before any
   std::string reason;
+  // A failure's Retry-After, in seconds (RFC 3261 20.33); -1 when it had
+  // none. The app decides whether and when to register again.
+  int retry_after = -1;
 };
 
 struct CallStatus {

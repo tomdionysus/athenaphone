@@ -51,6 +51,11 @@ Registration from(const pj::OnRegStateParam& prm) {
     registration.state = prm.expiration > 0 ? Registration::State::registered : Registration::State::unregistered;
   } else {
     registration.state = Registration::State::failed;
+    auto* rdata = static_cast<pjsip_rx_data*>(prm.rdata.pjRxData);
+    if (rdata && rdata->msg_info.msg) {
+      auto* retry = static_cast<pjsip_retry_after_hdr*>(pjsip_msg_find_hdr(rdata->msg_info.msg, PJSIP_H_RETRY_AFTER, nullptr));
+      if (retry) registration.retry_after = static_cast<int>(retry->ivalue);
+    }
   }
   return registration;
 }

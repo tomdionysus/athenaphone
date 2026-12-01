@@ -14,10 +14,12 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <optional>
+#include <thread>
 #include <vector>
 
 #include "engine/engine.h"
@@ -191,6 +193,99 @@ TEST(RegistrationLog, CarriesSipMessagesToTheSinkOnlyAtLevelFour) {
     EXPECT_TRUE(logged("SIP/2.0 200 OK"));
     for (const std::string& line : lines) EXPECT_TRUE(line.empty() || line.back() != '\n');
   }
+}
+
+// A registrar on loopback that answers every REGISTER with one final
+// response, copying the headers RFC 3261 8.2.6.2 has a response copy.
+class FakeRegistrar {
+ public:
+  explicit FakeRegistrar(std::string response_line, std::string extra_headers = {})
+      : _line(std::move(response_line)), _extra(std::move(extra_headers)) {
+    _fd = ::socket(AF_INET, SOCK_DGRAM, 0);
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    ::bind(_fd, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+    socklen_t length = sizeof(address);
+    ::getsockname(_fd, reinterpret_cast<sockaddr*>(&address), &length);
+    _port = ntohs(address.sin_port);
+    timeval timeout{0, 200000};
+    ::setsockopt(_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    _thread = std::thread([this] { serve(); });
+  }
+
+  ~FakeRegistrar() {
+    _running = false;
+    _thread.join();
+    ::close(_fd);
+  }
+
+  int port() const { return _port; }
+
+ private:
+  void serve() {
+    char buffer[8192];
+    while (_running) {
+      sockaddr_in from{};
+      socklen_t length = sizeof(from);
+      ssize_t size = ::recvfrom(_fd, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr*>(&from), &length);
+      if (size <= 0) continue;
+      std::string request(buffer, static_cast<std::size_t>(size));
+      if (request.rfind("REGISTER ", 0) != 0) continue;
+      std::string response = _line + "\r\n";
+      std::size_t at = request.find("\r\n");
+      while (at != std::string::npos && at + 2 < request.size()) {
+        std::size_t end = request.find("\r\n", at + 2);
+        std::string header = request.substr(at + 2, end - at - 2);
+        if (header.empty()) break;
+        for (const char* name : {"Via:", "From:", "To:", "Call-ID:", "CSeq:"})
+          if (header.rfind(name, 0) == 0) response += header + (std::string(name) == "To:" ? ";tag=fake" : "") + "\r\n";
+        at = end;
+      }
+      response += _extra + "Content-Length: 0\r\n\r\n";
+      ::sendto(_fd, response.data(), response.size(), 0, reinterpret_cast<sockaddr*>(&from), length);
+    }
+  }
+
+  std::string _line, _extra;
+  int _fd = -1;
+  int _port = 0;
+  std::atomic<bool> _running{true};
+  std::thread _thread;
+};
+
+AccountSettings at(const FakeRegistrar& registrar) {
+  AccountSettings settings;
+  settings.username = "1001";
+  settings.domain = "127.0.0.1";
+  settings.port = registrar.port();
+  settings.register_expires = 60;
+  return settings;
+}
+
+// RFC 3261 20.33: a 403 may say, in Retry-After, when to come back. The
+// engine reports it with the failure, and -1 when there is none, so the app
+// can wait it out or stop.
+TEST(RegistrationRetryAfter, ReportsTheSecondsAFailureAskedFor) {
+  FakeRegistrar registrar("SIP/2.0 403 Forbidden", "Retry-After: 30 (maintenance)\r\n");
+  Recorder recorder;
+  Engine engine(recorder, {fixture::log_level(), true, {}});
+  engine.start(at(registrar), "secret");
+  auto failed = recorder.wait_for(State::failed, 5s);
+  ASSERT_TRUE(failed);
+  EXPECT_EQ(failed->status_code, 403);
+  EXPECT_EQ(failed->retry_after, 30);
+}
+
+TEST(RegistrationRetryAfter, ReportsMinusOneWhenTheFailureGaveNone) {
+  FakeRegistrar registrar("SIP/2.0 403 Forbidden");
+  Recorder recorder;
+  Engine engine(recorder, {fixture::log_level(), true, {}});
+  engine.start(at(registrar), "secret");
+  auto failed = recorder.wait_for(State::failed, 5s);
+  ASSERT_TRUE(failed);
+  EXPECT_EQ(failed->status_code, 403);
+  EXPECT_EQ(failed->retry_after, -1);
 }
 
 }  // namespace

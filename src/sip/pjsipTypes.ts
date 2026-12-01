@@ -15,6 +15,8 @@ export interface PjsipRegistration {
   state: 'unregistered' | 'registering' | 'registered' | 'failed';
   statusCode: number;
   reason: string;
+  /** A failure's Retry-After in seconds; -1 (or absent) when it had none. */
+  retryAfter?: number;
 }
 
 export interface PjsipCall {

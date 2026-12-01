@@ -141,6 +141,7 @@ napi_value object_of(napi_env env, const Registration& registration) {
   set(env, object, "state", make_string(env, name_of(registration.state)));
   set(env, object, "statusCode", make_number(env, registration.status_code));
   set(env, object, "reason", make_string(env, registration.reason));
+  set(env, object, "retryAfter", make_number(env, registration.retry_after));
   return object;
 }
 

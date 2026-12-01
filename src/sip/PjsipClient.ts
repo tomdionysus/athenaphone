@@ -31,6 +31,7 @@ import {
   accountSettings,
   callChanges,
   dtmfMethod,
+  haltFor,
   registrationStatus,
   remoteParty,
 } from './pjsipMapping';
@@ -84,6 +85,10 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
   private readonly early = new Map<number, PjsipCall[]>();
   private listening = false;
   private tracing = false;
+  /** Registering again once a Retry-After the server gave runs out. */
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Work held back until the last call ends, such as a halt. */
+  private afterCalls: (() => void) | undefined;
 
   constructor(
     private readonly binding: PjsipBinding,
@@ -114,6 +119,8 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
 
   async start(account: SipAccount, password: string): Promise<void> {
     this.listen();
+    this.clearRetry();
+    this.afterCalls = undefined;
     this.account = account;
     this.password = password;
     this.setRegistration({ state: 'registering' });
@@ -132,6 +139,8 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
   }
 
   async stop(): Promise<void> {
+    this.clearRetry();
+    this.afterCalls = undefined;
     if (!this.account) {
       return;
     }
@@ -297,6 +306,10 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
         connected: reported.state === 'registered',
         reason: reported.state === 'failed' ? reported.reason : undefined,
       });
+      const halt = haltFor(reported);
+      if (halt) {
+        this.halt(halt.retryAt);
+      }
     });
     this.binding.on('call', reported => this.onCall(reported));
     this.binding.on('dtmf', ({ callId, tone }) => {
@@ -348,6 +361,47 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
     this.emit('call:new', call);
   }
 
+  /**
+   * Stop registering after a failure more attempts would only repeat
+   * (registrationHalt.ts): PJSIP would otherwise send the refused
+   * credentials again every few minutes, until the server bans the address.
+   * The engine drops the account, so it sends nothing more, and the failure
+   * stays on show; registration starts again at `retryAt` when the server
+   * gave one, or when the account is next edited or activated. A call in
+   * progress is not cut off: the halt, and a retry, wait for it to end.
+   */
+  private halt(retryAt?: number): void {
+    const account = this.account;
+    this.clearRetry();
+    this.whenNoCalls(() => this.run(this.binding.stop()));
+    if (retryAt !== undefined && account) {
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = undefined;
+        this.whenNoCalls(() => {
+          if (this.account === account) {
+            this.register();
+          }
+        });
+      }, Math.max(0, retryAt - Date.now()));
+    }
+  }
+
+  /** Run `action` now if no call is up, otherwise once the last one ends. */
+  private whenNoCalls(action: () => void): void {
+    if (this.live.size === 0) {
+      action();
+    } else {
+      this.afterCalls = action;
+    }
+  }
+
+  private clearRetry(): void {
+    if (this.retryTimer !== undefined) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = undefined;
+    }
+  }
+
   private track(call: Call, engineId: number): void {
     this.live.set(call.id, { call, engineId });
     this.byEngineId.set(engineId, call.id);
@@ -370,6 +424,11 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
     this.live.delete(call.id);
     this.byEngineId.delete(entry.engineId);
     this.emit('call:ended', { ...entry.call, ...changes });
+    if (this.live.size === 0 && this.afterCalls) {
+      const action = this.afterCalls;
+      this.afterCalls = undefined;
+      action();
+    }
   }
 
   private setRegistration(status: RegistrationStatus): void {
