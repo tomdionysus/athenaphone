@@ -5,6 +5,33 @@ to [`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
 
 ## Resume here
 
+**Handoff (paused on the maintainer's word, to save tokens).** Branch
+`develop`. Start fresh; write a handoff here and ask for a /clear before
+the context passes about 200k tokens.
+
+- Done and pushed: the engine swap's steps 3, 4 (SIP over WebSocket, proven
+  on a phone over WSS) and 6 (the trace through `sipTrace`, redacted;
+  `[media]` lines; end reasons; 488 before ringing). The registration halt
+  on refused credentials; the dialpad digits lined up; the end-call glyph.
+- Last step: the lost-resume fix (see the finding below):
+  `native/engine/engine.cpp` applies a hold or resume from PJSIP's timer
+  once no offer of ours is out, and `calls_test.cpp` forces the case
+  deterministically. If the commit after this handoff says "Apply a hold
+  or resume only once no offer of ours is out", it passed every gate and
+  is in; if not, it is uncommitted in the working tree: run the gates once
+  (`npm run check`, `npm run format:check`, `build/native/engine_tests`,
+  `npm run test:pjsip` with `ATHENA_FIXTURE_UP=1`, `tools/ci.sh android`),
+  and commit it if they pass.
+- Next: step 5 (video and BUNDLE), then step 7 (the live suites on PJSIP;
+  the four `it.todo` tests), step 8 (remove JsSIP and react-native-webrtc),
+  step 9 (phone checks, including hold, mute, DTMF and a provider by ear).
+  Gaps: TURN unproven on the engine, IPv6 for the WebSocket transport,
+  x86_64 Android build.
+- Owed: nothing to other sessions. AthenaSIP fixed both server findings
+  (Service-Route over TLS, the WSS Origin). The phone is on TLS and JsSIP.
+- Rules learned: never repeat a test more than 10 times; force a flake's
+  cause deterministically. Never commit past a failed gate.
+
 Current release **0.6.0**: the October work (registration halts on refused
 credentials, ICE servers from the server's configuration URL, a hold and
 resume fix) on top of 0.5.1, which brought the project up to the group's
@@ -50,8 +77,14 @@ asked for while that UPDATE is outstanding is dropped by pjsip
 re-INVITE goes out with the pending SDP, still `a=sendonly`, and the call
 stays held though the app is told it resumed. `engine_tests`'
 AHoldRightAfterAnsweringStillLeavesMediaOnResuming caught it about once in
-twenty runs. Fix: turn lock codec off (RFC 3264 lets an answer keep several
-codecs; the UPDATE only trims them).
+twenty runs. It is any offer of ours still out, not only that UPDATE, and
+asking for the resume while the hold's own re-INVITE was out threw and then
+aborted in pjsip ("Unable to send ACK!"). Fixed: a hold or resume is applied
+from PJSIP's timer once no INVITE or UPDATE of ours is unanswered and DTLS
+has its keys, the latest request winning.
+AResumeAskedForWhileTheHoldIsOutStillResumes forces the case on every run:
+it asks for the resume from the message trace as the hold's re-INVITE is
+sent.
 
 Open, unproven: once in five full runs (before reports from stopped
 accounts were dropped), the wrong-password test saw 503 instead of 401 right
