@@ -110,18 +110,24 @@ EOF
 host() {
   out="$WORK/host"
   build="$out/build"
+  # OpenSSL and Opus install into their own prefix, and each build starts from
+  # an empty tree: PJSIP puts the --with-ssl prefix's include directory ahead
+  # of its own, so pj headers installed there earlier would be compiled in
+  # instead of this build's config_site.h.
+  deps="$out/deps"
+  rm -rf "$out"
   mkdir -p "$build"
 
   unpack "openssl-$OPENSSL_VERSION" "$build/openssl"
-  (cd "$build/openssl" && ./config no-shared no-tests --prefix="$out" --libdir=lib && make -j"$JOBS" && make install_sw)
+  (cd "$build/openssl" && ./config no-shared no-tests --prefix="$deps" --libdir=lib && make -j"$JOBS" && make install_sw)
 
   unpack "opus-$OPUS_VERSION" "$build/opus"
-  (cd "$build/opus" && ./configure --prefix="$out" --disable-shared --disable-doc --disable-extra-programs && make -j"$JOBS" && make install)
+  (cd "$build/opus" && ./configure --prefix="$deps" --disable-shared --disable-doc --disable-extra-programs && make -j"$JOBS" && make install)
 
   unpack "pjproject-$PJSIP_VERSION" "$build/pjproject"
   config_site "$build/pjproject" ""
   (cd "$build/pjproject" &&
-    ./configure --prefix="$out" --with-ssl="$out" --with-opus="$out" --disable-video --disable-sound \
+    ./configure --prefix="$out" --with-ssl="$deps" --with-opus="$deps" --disable-video --disable-sound \
       --disable-libyuv --disable-libwebrtc --disable-sdl --disable-ffmpeg --disable-v4l2 --disable-openh264 &&
     make dep && make -j"$JOBS" && make install)
   echo "host build in $out"
@@ -143,25 +149,27 @@ android() {
   esac
   out="$WORK/android-$abi"
   build="$out/build"
+  deps="$out/deps"
+  rm -rf "$out"
   mkdir -p "$build"
 
   unpack "openssl-$OPENSSL_VERSION" "$build/openssl"
   (cd "$build/openssl" &&
     ANDROID_NDK_ROOT="$NDK" PATH="$toolchain/bin:$PATH" \
-      ./Configure "$openssl_target" -D__ANDROID_API__="$ANDROID_API" no-shared no-tests --prefix="$out" --libdir=lib &&
+      ./Configure "$openssl_target" -D__ANDROID_API__="$ANDROID_API" no-shared no-tests --prefix="$deps" --libdir=lib &&
     PATH="$toolchain/bin:$PATH" make -j"$JOBS" && make install_sw)
 
   unpack "opus-$OPUS_VERSION" "$build/opus"
   (cd "$build/opus" &&
     CC="$toolchain/bin/$triple$ANDROID_API-clang" AR="$toolchain/bin/llvm-ar" RANLIB="$toolchain/bin/llvm-ranlib" \
-      ./configure --host="$triple" --prefix="$out" --disable-shared --disable-doc --disable-extra-programs &&
+      ./configure --host="$triple" --prefix="$deps" --disable-shared --disable-doc --disable-extra-programs &&
     make -j"$JOBS" && make install)
 
   unpack "pjproject-$PJSIP_VERSION" "$build/pjproject"
   config_site "$build/pjproject" "#define PJ_CONFIG_ANDROID 1"
   (cd "$build/pjproject" &&
     ANDROID_NDK_ROOT="$NDK" TARGET_ABI="$abi" APP_PLATFORM="android-$ANDROID_API" \
-      ./configure-android --use-ndk-cflags --with-ssl="$out" --with-opus="$out" &&
+      ./configure-android --use-ndk-cflags --with-ssl="$deps" --with-opus="$deps" &&
     make dep && make -j"$JOBS")
   echo "android $abi build in $out"
 }

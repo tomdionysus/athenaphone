@@ -39,7 +39,8 @@ add_executable(engine-probe tools/engine_probe.cpp)
 # linked too: the static flags carry them, the imported target does not.
 target_include_directories(engine-probe PRIVATE ${PJSIP_INCLUDE_DIRS})
 target_compile_options(engine-probe PRIVATE ${PJSIP_CFLAGS_OTHER})
-target_link_directories(engine-probe PRIVATE ${PJSIP_STATIC_LIBRARY_DIRS})
+# OpenSSL and Opus live in their own prefix beside PJSIP's (tools/build-pjsip.sh).
+target_link_directories(engine-probe PRIVATE ${PJSIP_STATIC_LIBRARY_DIRS} "${PJSIP_PREFIX}/deps/lib")
 target_link_libraries(engine-probe PRIVATE ${PJSIP_STATIC_LIBRARIES} Threads::Threads engine_warnings)
 if(APPLE)
   target_link_libraries(engine-probe PRIVATE "-framework AppKit" "-framework Foundation" "-framework Security" "-framework CoreAudio" "-framework AudioToolbox")
