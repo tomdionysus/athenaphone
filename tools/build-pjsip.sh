@@ -100,6 +100,9 @@ $2
 #define PJMEDIA_SRTP_HAS_DTLS 1
 #define PJMEDIA_SRTP_HAS_SDES 1
 #define PJMEDIA_HAS_OPUS_CODEC 1
+/* The default 4000 bytes refuses an INVITE whose SDP a media relay has
+   filled with ICE candidates; servers send messages well past that. */
+#define PJSIP_MAX_PKT_LEN 16384
 #include <pj/config_site_sample.h>
 EOF
 }
