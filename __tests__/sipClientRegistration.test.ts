@@ -461,9 +461,31 @@ describe('SipClient after a refused REGISTER', () => {
     expect(ua.stopped).toBe(false);
   });
 
-  it.todo(
-    'does not cut off a call in progress when a Retry-After wait ends - currently the retry calls start(), which stops the UA and terminates the call',
-  );
+  it('does not cut off a call in progress when a Retry-After wait ends', async () => {
+    const { client, ua } = await started();
+    const session = ring(ua);
+    failRegistration(ua, 403, { 'retry-after': '60' });
+
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(session.terminate).not.toHaveBeenCalled();
+    expect(ua.stopped).toBe(false);
+    expect(jssip.UA.instances).toHaveLength(1);
+    expect(client.calls).toHaveLength(1);
+
+    session.emit('ended', { originator: 'remote', cause: 'Terminated' });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(ua.stopped).toBe(true);
+    expect(jssip.UA.instances).toHaveLength(2);
+    expect(client.isConnected()).toBe(true);
+  });
+
+  it('registers again when a Retry-After wait ends with no call up', async () => {
+    const { client, ua } = await started();
+    failRegistration(ua, 403, { 'retry-after': '60' });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(jssip.UA.instances).toHaveLength(2);
+    expect(client.isConnected()).toBe(true);
+  });
 });
 
 describe('SipClient register, unregister and refresh', () => {

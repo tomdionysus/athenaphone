@@ -258,7 +258,7 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
    *
    * A call in progress is not cut off: the UA stays until the call ends,
    * and nothing re-registers meanwhile because JsSIP only does so on a
-   * reconnect.
+   * reconnect. A Retry-After that runs out first waits for the call too.
    */
   private async halt(ua: UA, retryAt?: number): Promise<void> {
     if (this.ua !== ua) {
@@ -269,13 +269,24 @@ export class SipClient extends TypedEmitter<SipClientEvents> {
       await this.teardown();
     } else {
       // stop() drops this, so it can only ever close the UA that failed.
-      this.afterCalls = () => void this.teardown();
+      this.whenNoCalls(() => void this.teardown());
     }
     if (retryAt !== undefined && account && password !== undefined) {
       this.retryTimer = setTimeout(() => {
         this.retryTimer = undefined;
-        void this.start(account, password);
+        // start() rebuilds the UA, which would end a call still up; it
+        // also closes the halted UA, so it replaces any teardown pending.
+        this.whenNoCalls(() => void this.start(account, password));
       }, Math.max(0, retryAt - Date.now()));
+    }
+  }
+
+  /** Run `action` now if no call is up, otherwise once the last one ends. */
+  private whenNoCalls(action: () => void): void {
+    if (this.sessions.size === 0) {
+      action();
+    } else {
+      this.afterCalls = action;
     }
   }
 
