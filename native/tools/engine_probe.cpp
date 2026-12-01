@@ -172,10 +172,11 @@ int run(const Options& options) {
   account_config.natConfig.iceEnabled = true;
   account_config.mediaConfig.rtcpMuxEnabled = true;
   if (options.srtp != "off") {
-    account_config.mediaConfig.srtpUse = PJMEDIA_SRTP_MANDATORY;
+    // optional: offer RTP/AVP carrying both keyings, accept a plain answer.
+    account_config.mediaConfig.srtpUse = options.srtp == "optional" ? PJMEDIA_SRTP_OPTIONAL : PJMEDIA_SRTP_MANDATORY;
     account_config.mediaConfig.srtpSecureSignaling = 0;
     account_config.mediaConfig.srtpOpt.keyings.clear();
-    if (options.srtp == "dtls") account_config.mediaConfig.srtpOpt.keyings.push_back(PJMEDIA_SRTP_KEYING_DTLS_SRTP);
+    if (options.srtp == "dtls" || options.srtp == "optional") account_config.mediaConfig.srtpOpt.keyings.push_back(PJMEDIA_SRTP_KEYING_DTLS_SRTP);
     account_config.mediaConfig.srtpOpt.keyings.push_back(PJMEDIA_SRTP_KEYING_SDES);
   }
 

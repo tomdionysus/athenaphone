@@ -79,6 +79,21 @@ AthenaSIP node:
 
 Step 1 is settled except BUNDLE and video rendering, which move to step 5.
 
+## Media encryption, measured
+
+Against the fixture's WebRTC endpoint (`webrtc = yes`) and its plain one:
+
+| Offer | WebRTC endpoint | Plain endpoint |
+| --- | --- | --- |
+| Plain RTP (`RTP/AVP`) | answered | answered |
+| DTLS-SRTP (`UDP/TLS/RTP/SAVP`) | answered, Opus both ways | 488 |
+| SDES (`RTP/SAVP`) | 488 | 488 |
+| PJSIP "optional" with DTLS first | answered | 488 |
+
+PJSIP's optional SRTP with DTLS keying still offers `UDP/TLS/RTP/SAVP`, so
+it is not optional to a plain-RTP server. No single offer is both encrypted
+and accepted everywhere; the policy is the maintainer's decision.
+
 ## Shape
 
 ```
