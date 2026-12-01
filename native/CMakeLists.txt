@@ -33,6 +33,8 @@ if(ENGINE_WARNINGS_AS_ERRORS)
 endif()
 
 option(ENGINE_BUILD_TESTING "Build engine_tests (GoogleTest)" OFF)
+option(ENGINE_BUILD_NODE "Build the engine for Node (engine.node), for the live test suites" OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # PJSIP, built static: its private dependencies (OpenSSL, Opus) must be linked
 # too. The static flags carry them, the imported target does not, and OpenSSL
@@ -56,6 +58,20 @@ target_link_libraries(engine PUBLIC engine_pjsip PRIVATE engine_warnings)
 # against a server before the engine depends on it.
 add_executable(engine-probe tools/engine_probe.cpp)
 target_link_libraries(engine-probe PRIVATE engine_pjsip engine_warnings)
+
+if(ENGINE_BUILD_NODE)
+  # Node's own headers, beside the node binary that will load the module.
+  execute_process(COMMAND node -p "require('path').resolve(process.execPath, '../../include/node')" OUTPUT_VARIABLE NODE_INCLUDE_DIR
+                  OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+  add_library(engine_node MODULE node/engine_node.cpp)
+  set_target_properties(engine_node PROPERTIES PREFIX "" SUFFIX ".node" OUTPUT_NAME engine)
+  target_include_directories(engine_node PRIVATE ${NODE_INCLUDE_DIR})
+  target_link_libraries(engine_node PRIVATE engine engine_warnings)
+  if(APPLE)
+    # Node provides the N-API symbols when it loads the module.
+    target_link_options(engine_node PRIVATE -undefined dynamic_lookup)
+  endif()
+endif()
 
 if(ENGINE_BUILD_TESTING)
   find_package(GTest CONFIG REQUIRED)

@@ -49,6 +49,21 @@ with that machine's address as `ASTERISK_EXTERNAL_IP`) and name it with
 and places or answers one call against any server, printing the SDP, the
 codec and the RTP packet counts.
 
+## The PJSIP engine from Node: `npm run test:pjsip`
+
+The engine built for Node (`native/node/engine_node.cpp`) runs the
+`test:integration` scenarios against the Asterisk fixture: registration on
+UDP, TCP and verified TLS, a 401, an unreachable server and unregistering,
+and calls with encrypted Opus, busy and hold. Build it first:
+
+```bash
+cmake -S native -B build/native -DENGINE_BUILD_NODE=ON
+cmake --build build/native --target engine_node
+npm run test:pjsip
+```
+
+It skips, saying so, when the module or the fixture is missing.
+
 ## The SIP stack against live servers
 
 Both suites run the app's own SIP stack from Node: the shipping `SipClient`,

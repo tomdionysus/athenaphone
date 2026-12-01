@@ -52,8 +52,10 @@ Media takes its public address from the account's STUN servers (tested against a
 STUN server of the test's own); an account without one uses none.
 `engine_tests`: 52 of 52.
 
-Next in step 3, in order: the Node binding
-so `test:integration` runs on PJSIP, then the JNI module, and the account
+The engine is built for Node too (`native/node/`), and `npm run test:pjsip` runs
+the integration scenarios on it: 9 of 9, WebSocket todo.
+
+Next in step 3, in order: the JNI module, and the account
 form's media encryption setting in the app.
 Open: how the engine trusts the system roots plus ISRG Root X2 on Android,
 where OpenSSL cannot read the platform store as a file.

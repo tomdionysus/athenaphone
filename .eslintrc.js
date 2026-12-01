@@ -8,6 +8,8 @@
 module.exports = {
   root: true,
   extends: '@react-native',
+  // Build output and the third-party sources unpacked there.
+  ignorePatterns: ['build/'],
   rules: {
     // `void somePromise()` is how this codebase marks a deliberately
     // unawaited promise, including inside arrow bodies.
