@@ -1,0 +1,381 @@
+//
+// AthenaPhone - Open Source SIP Softphone
+//
+// Copyright (C) 2026 Tom Cully <mail@tomcully.com>
+// Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
+//
+
+/**
+ * The `Engine` on PJSIP (native/engine). The engine does the SIP and the
+ * media; this keeps the app's view of it: its call ids, its `Call` records
+ * and its registration status, from the engine's reports (pjsipMapping.ts).
+ *
+ * It reaches the engine through a `PjsipBinding`, so it knows nothing of the
+ * platform: the app gives it Android's module (src/services/PjsipEngine.ts).
+ * Video and transfer are not in the engine yet; asked for, they report an
+ * error instead of doing half of it.
+ */
+
+import type {
+  Call,
+  IceServerConfig,
+  RegistrationStatus,
+  SipAccount,
+} from '../types';
+import { TypedEmitter } from '../utils/emitter';
+import { uuidv4 } from '../utils/id';
+import { bareUri, toSipUri } from '../utils/sipUri';
+import type { Engine, EngineEvents, PlaceCallOptions } from './Engine';
+import {
+  accountSettings,
+  callChanges,
+  dtmfMethod,
+  registrationStatus,
+  remoteParty,
+} from './pjsipMapping';
+import type {
+  PjsipAccountSettings,
+  PjsipCall,
+  PjsipDtmf,
+  PjsipDtmfMethod,
+  PjsipRegistration,
+} from './pjsipTypes';
+
+/** What PjsipClient needs of a binding to the engine. */
+export interface PjsipBinding {
+  start(
+    settings: PjsipAccountSettings,
+    password: string,
+    caPem: string | null,
+  ): Promise<void>;
+  stop(): Promise<void>;
+  unregister(): Promise<void>;
+  placeCall(target: string): Promise<number>;
+  answer(id: number): Promise<void>;
+  reject(id: number, statusCode: number): Promise<void>;
+  hangup(id: number): Promise<void>;
+  hangupAll(): Promise<void>;
+  setHold(id: number, held: boolean): Promise<void>;
+  setMuted(id: number, muted: boolean): Promise<void>;
+  sendDtmf(id: number, digits: string, method: PjsipDtmfMethod): Promise<void>;
+  on(
+    event: 'registration',
+    listener: (r: PjsipRegistration) => void,
+  ): () => void;
+  on(event: 'call', listener: (c: PjsipCall) => void): () => void;
+  on(event: 'dtmf', listener: (d: PjsipDtmf) => void): () => void;
+}
+
+const NOT_YET = 'is not available on the PJSIP engine yet';
+
+export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
+  private account: SipAccount | undefined;
+  private password = '';
+  private registration: RegistrationStatus = { state: 'unregistered' };
+  /** Live calls, by the app's id, and the engine's id for each. */
+  private readonly live = new Map<string, { call: Call; engineId: number }>();
+  private readonly byEngineId = new Map<number, string>();
+  /**
+   * Reports for an outbound call that arrived before placeCall() learned the
+   * engine's id for it, applied once it has.
+   */
+  private readonly early = new Map<number, PjsipCall[]>();
+  private listening = false;
+
+  constructor(
+    private readonly binding: PjsipBinding,
+    private readonly iceServersFor: (
+      account: SipAccount,
+    ) => Promise<IceServerConfig[]> = account =>
+      Promise.resolve(account.iceServers),
+  ) {
+    super();
+  }
+
+  get currentAccount(): SipAccount | undefined {
+    return this.account;
+  }
+
+  get registrationStatus(): RegistrationStatus {
+    return this.registration;
+  }
+
+  get calls(): Call[] {
+    return [...this.live.values()].map(entry => entry.call);
+  }
+
+  isConnected(): boolean {
+    return this.registration.state === 'registered';
+  }
+
+  async start(account: SipAccount, password: string): Promise<void> {
+    this.listen();
+    this.account = account;
+    this.password = password;
+    this.setRegistration({ state: 'registering' });
+    try {
+      const iceServers = await this.iceServersFor(account);
+      await this.binding.start(
+        accountSettings(account, iceServers),
+        password,
+        account.tlsCaPem?.trim() || null,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.setRegistration({ state: 'failed', reason: message });
+      throw error;
+    }
+  }
+
+  async stop(): Promise<void> {
+    if (!this.account) {
+      return;
+    }
+    this.account = undefined;
+    this.password = '';
+    try {
+      await this.binding.stop();
+    } finally {
+      // The engine reports each call's end as it lets it go; any it has not
+      // by now ended with it.
+      for (const { call } of [...this.live.values()]) {
+        this.finish(call, {
+          state: call.answeredAt === undefined ? 'failed' : 'ended',
+          endedAt: Date.now(),
+          endReason: 'local-hangup',
+          endedLocally: true,
+        });
+      }
+      this.setRegistration({ state: 'unregistered' });
+    }
+  }
+
+  register(): void {
+    if (this.account) {
+      this.run(this.start(this.account, this.password));
+    }
+  }
+
+  unregister(): void {
+    this.run(this.binding.unregister());
+  }
+
+  refreshRegistration(): void {
+    this.register();
+  }
+
+  async placeCall(
+    target: string,
+    options: PlaceCallOptions = {},
+  ): Promise<Call> {
+    const account = this.account;
+    if (!account) {
+      throw new Error('No SIP account is active');
+    }
+    if (options.video) {
+      this.emit('error', { message: `Video ${NOT_YET}; calling with audio` });
+    }
+    const uri = toSipUri(target, account.domain);
+    const engineId = await this.binding.placeCall(uri);
+    const call: Call = {
+      id: uuidv4(),
+      accountId: account.id,
+      direction: 'outbound',
+      state: 'connecting',
+      remoteUri: bareUri(uri),
+      hasVideo: false,
+      muted: false,
+      videoEnabled: false,
+      speakerOn: false,
+      createdAt: Date.now(),
+    };
+    this.track(call, engineId);
+    this.emit('call:new', call);
+    const reports = this.early.get(engineId) ?? [];
+    this.early.delete(engineId);
+    reports.forEach(report => this.onCall(report));
+    return this.live.get(call.id)?.call ?? call;
+  }
+
+  async answerCall(callId: string): Promise<void> {
+    const entry = this.require(callId);
+    this.patch(callId, { state: 'answering' });
+    await this.binding.answer(entry.engineId);
+  }
+
+  rejectCall(callId: string, statusCode: 486 | 603 = 486): void {
+    const entry = this.live.get(callId);
+    if (entry) {
+      this.run(this.binding.reject(entry.engineId, statusCode));
+    }
+  }
+
+  hangup(callId: string): void {
+    const entry = this.live.get(callId);
+    if (entry) {
+      this.run(this.binding.hangup(entry.engineId));
+    }
+  }
+
+  hangupAll(): void {
+    this.run(this.binding.hangupAll());
+  }
+
+  setHold(callId: string, held: boolean): void {
+    this.run(this.binding.setHold(this.require(callId).engineId, held));
+  }
+
+  setMuted(callId: string, muted: boolean): void {
+    this.run(this.binding.setMuted(this.require(callId).engineId, muted));
+  }
+
+  setVideoEnabled(): void {}
+
+  switchCamera(): void {}
+
+  async upgradeToVideo(): Promise<void> {
+    throw new Error(`Video ${NOT_YET}`);
+  }
+
+  sendDtmf(callId: string, tones: string): void {
+    const engineId = this.require(callId).engineId;
+    this.run(
+      this.binding.sendDtmf(
+        engineId,
+        tones,
+        dtmfMethod(this.account?.dtmfMode),
+      ),
+    );
+  }
+
+  blindTransfer(): void {
+    this.emit('error', { message: `Transfer ${NOT_YET}` });
+  }
+
+  attendedTransfer(): void {
+    this.emit('error', { message: `Transfer ${NOT_YET}` });
+  }
+
+  getCall(callId: string): Call | undefined {
+    return this.live.get(callId)?.call;
+  }
+
+  getLocalStream(): undefined {
+    return undefined;
+  }
+
+  getRemoteStream(): undefined {
+    return undefined;
+  }
+
+  // ------------------------------------------------------- engine reports
+
+  private listen(): void {
+    if (this.listening) {
+      return;
+    }
+    this.listening = true;
+    this.binding.on('registration', reported => {
+      this.setRegistration(registrationStatus(reported, this.registration));
+      this.emit('transport:state', {
+        connected: reported.state === 'registered',
+        reason: reported.state === 'failed' ? reported.reason : undefined,
+      });
+    });
+    this.binding.on('call', reported => this.onCall(reported));
+    this.binding.on('dtmf', ({ callId, tone }) => {
+      const id = this.byEngineId.get(callId);
+      if (id) {
+        this.emit('dtmf:received', { callId: id, tone });
+      }
+    });
+  }
+
+  private onCall(reported: PjsipCall): void {
+    const id = this.byEngineId.get(reported.id);
+    if (id) {
+      const entry = this.live.get(id)!;
+      const changes = callChanges(entry.call, reported);
+      if (reported.state === 'ended') {
+        this.finish(entry.call, changes);
+      } else {
+        this.patch(id, changes);
+      }
+      return;
+    }
+    if (reported.direction === 'outbound') {
+      // placeCall() has not heard the engine's id for it yet.
+      this.early.set(reported.id, [
+        ...(this.early.get(reported.id) ?? []),
+        reported,
+      ]);
+      return;
+    }
+    if (reported.state === 'ended' || !this.account) {
+      return;
+    }
+    const party = remoteParty(reported.remote);
+    const call: Call = {
+      id: uuidv4(),
+      accountId: this.account.id,
+      direction: 'inbound',
+      state: 'ringing',
+      remoteUri: party.uri,
+      remoteDisplayName: party.displayName,
+      hasVideo: false,
+      muted: false,
+      videoEnabled: false,
+      speakerOn: false,
+      createdAt: Date.now(),
+    };
+    this.track(call, reported.id);
+    this.emit('call:new', call);
+  }
+
+  private track(call: Call, engineId: number): void {
+    this.live.set(call.id, { call, engineId });
+    this.byEngineId.set(engineId, call.id);
+  }
+
+  private patch(callId: string, changes: Partial<Call>): void {
+    const entry = this.live.get(callId);
+    if (!entry) {
+      return;
+    }
+    entry.call = { ...entry.call, ...changes };
+    this.emit('call:update', entry.call);
+  }
+
+  private finish(call: Call, changes: Partial<Call>): void {
+    const entry = this.live.get(call.id);
+    if (!entry) {
+      return;
+    }
+    this.live.delete(call.id);
+    this.byEngineId.delete(entry.engineId);
+    this.emit('call:ended', { ...entry.call, ...changes });
+  }
+
+  private setRegistration(status: RegistrationStatus): void {
+    this.registration = status;
+    this.emit('registration', status);
+  }
+
+  private require(callId: string): { call: Call; engineId: number } {
+    const entry = this.live.get(callId);
+    if (!entry) {
+      throw new Error(`No call ${callId}`);
+    }
+    return entry;
+  }
+
+  /** A request the caller does not wait on: its failure is reported. */
+  private run(request: Promise<unknown>): void {
+    request.catch((cause: unknown) =>
+      this.emit('error', {
+        message: cause instanceof Error ? cause.message : String(cause),
+        cause,
+      }),
+    );
+  }
+}

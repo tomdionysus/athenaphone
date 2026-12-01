@@ -11,9 +11,14 @@
 // events arrive parsed and stop when unsubscribed, and on a platform without
 // the module every request fails plainly instead of reaching undefined.
 
+import type { PjsipBinding } from '../src/sip/PjsipClient';
 import type { PjsipCall, PjsipRegistration } from '../src/sip/pjsipTypes';
 
 type Engine = typeof import('../src/services/PjsipEngine').PjsipEngine;
+
+// The Android module is what the app gives PjsipClient.
+type IsBinding = Engine extends PjsipBinding ? true : never;
+export const isBinding: IsBinding = true;
 
 function native() {
   const done = () => jest.fn().mockResolvedValue(null);
