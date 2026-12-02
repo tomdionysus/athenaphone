@@ -75,7 +75,8 @@ export function fixtureAccount(
       transport === 'ws' || transport === 'wss'
         ? `${transport}://${FIXTURE_HOST}:${PORTS[transport]}/ws`
         : undefined,
-    tlsCaPem: transport === 'tls' ? fixtureCaPem() : undefined,
+    tlsCaPem:
+      transport === 'tls' || transport === 'wss' ? fixtureCaPem() : undefined,
     // Short, so re-registration is observable without a long wait.
     registerExpires: 60,
     createdAt: Date.now(),

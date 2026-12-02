@@ -272,6 +272,12 @@ Not reopened without asking the maintainer.
   `package.json` and the Android `versionName` are one number.
 - No release until the PJSIP engine replaces JsSIP: the transport gaps
   below are not shipped again.
+- The live suites run each test on both engines until step 8 removes JsSIP
+  (`test/pjsip/liveEngines.ts`); PJSIP skips when `engine.node` is not
+  built.
+- A process holds one PJSIP engine (pjsua is a singleton), so a second
+  party on PJSIP in the live suites is a Node child process holding its
+  own engine and `PjsipClient`, driven over IPC.
 
 ## Waits on the maintainer
 
