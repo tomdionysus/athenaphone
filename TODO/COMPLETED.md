@@ -28,6 +28,51 @@ What each release shipped, newest first.
 Verified: `tools/ci.sh check` clean; 816 tests passed, 4 todo (waiting for
 PJSIP), lines 99.67%, branches 95.71%. Not yet on a phone.
 
+### The PJSIP engine so far (not yet the app's default)
+
+- Steps 1 and 2: PJSIP 2.17 with OpenSSL, Opus and libvpx builds for
+  Android, macOS and Linux (`tools/build-pjsip.sh`); `engine_probe` proved
+  plain RTP and DTLS-SRTP against Asterisk, a provider and AthenaSIP.
+- Step 3, `native/engine/`: registration over UDP, TCP and verified TLS;
+  calls placed, answered, rejected, held, muted and ended; DTMF both ways
+  (RFC 4733, SIP INFO); the media encryption policy per account
+  (preferred, with one plain-RTP retry on 488; required; off); STUN for
+  media's public address; a halted registration on 401, 407 and 403 with
+  Retry-After. Found and fixed: a resume lost behind pjsua's codec-lock
+  UPDATE (holds and resumes now go from PJSIP's timer, one offer at a
+  time).
+- Step 4, `native/engine/websocket.cpp`: an RFC 7118 WS and WSS transport
+  of our own (PJSIP's verifies no certificate), every request over the
+  account's one connection. On a phone against AthenaSIP over WSS: four
+  calls, both directions, DTLS-SRTP and plain, Opus both ways.
+- Step 6, the bindings: Node (`native/node/`, `npm run test:pjsip`), JNI
+  and the `android/engine` library, the `PjsipEngine` module,
+  `src/services/PjsipEngine.ts` and `src/sip/PjsipClient.ts`, chosen in
+  Settings, Diagnostics. The SIP trace, media stats and end reasons as on
+  JsSIP; the account form's media encryption choice. On a phone over TLS
+  to AthenaSIP (after AthenaSIP fixed its Service-Route for TLS): four
+  calls, Opus both ways, DTLS-SRTP and plain.
+- Step 5, video: VP8 from libvpx, `add_video`, `set_video_sending`,
+  `switch_camera`, the remote and preview windows, `PjsipVideoView`, a
+  null camera and renderer for tests. Found and fixed: an abort when a
+  re-offer leaves out `a=rtcp-mux` after we agreed to it (now answered
+  488), and the preview not starting. BUNDLE measured: PJSIP answers
+  without the group, and Asterisk accepts it. Not yet seen on a phone.
+- Step 7 so far: the Asterisk registration suite runs each test on JsSIP
+  and PJSIP (`test/pjsip/liveEngines.ts`). PJSIP passes three of the four
+  `it.todo` gaps on the wire (`test/integration/routing.test.ts`): the
+  outbound proxy (RFC 3261 8.1.2, 12.2.1.1), CRLF keep-alives at the
+  account's interval (RFC 5626 4.4.1, fixed: streams kept PJSIP's 90 s),
+  and a request over 1300 bytes by TCP (RFC 3261 18.1.1, fixed: a UDP
+  account sent it by UDP).
+
+Verified on the engine: `engine_tests` 118 of 120 (two skips need the
+fixture with host networking), `npm run test:pjsip` 12 of 12, `npm run
+check` 939 with 4 todo, `tools/ci.sh android`.
+
+Open, unproven: once in five full runs, early on, the wrong-password test
+saw 503 instead of 401 after the CA-switching test; not seen since.
+
 ## 0.6.0
 
 Work that was on `develop` but missed 0.5.1.
