@@ -54,6 +54,9 @@ function reported(changes: Partial<PjsipCall> = {}): PjsipCall {
     muted: false,
     endedLocally: false,
     encrypted: true,
+    videoOffered: false,
+    video: false,
+    videoSending: false,
     ...changes,
   };
 }
@@ -343,11 +346,18 @@ describe('callChanges', () => {
     expect(callChanges(call, reported(), 5)).toEqual({
       state: 'active',
       muted: false,
+      hasVideo: false,
+      videoEnabled: false,
       answeredAt: 5,
     });
     expect(
       callChanges({ ...call, answeredAt: 5 }, reported({ muted: true }), 9),
-    ).toEqual({ state: 'active', muted: true });
+    ).toEqual({
+      state: 'active',
+      muted: true,
+      hasVideo: false,
+      videoEnabled: false,
+    });
   });
 
   it('keeps the response that failed a call when the far end sent it', () => {
@@ -360,6 +370,8 @@ describe('callChanges', () => {
     ).toEqual({
       state: 'failed',
       muted: false,
+      hasVideo: false,
+      videoEnabled: false,
       endedAt: 9,
       endReason: 'busy',
       endedLocally: false,

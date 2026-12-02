@@ -12,6 +12,9 @@
 //   the caller's BYE ends it, not locally
 //   a rejection reaches the caller with the code chosen: 486 Busy Here, or
 //   603 Decline
+//   a video offer rings as one; answered with video, the call has video
+//   (RFC 3264 6); answered without, the video stream is refused with port 0
+//   and the call goes on in audio (RFC 3264 6)
 // Skipped when the fixture is not reachable.
 
 #include <gtest/gtest.h>
@@ -84,12 +87,13 @@ class Recorder : public Listener {
   std::vector<CallStatus> _calls;
 };
 
-// Runs engine-probe as 1002 calling `target`, and returns everything it
-// printed.
-std::future<std::string> call_from_1002(int seconds, const std::string& target = "1001") {
-  return std::async(std::launch::async, [seconds, target] {
+// Runs engine-probe as 1002 calling `target`, offering video or not, and
+// returns everything it printed. With `reinvite` the caller sends its offer
+// again once the call is up.
+std::future<std::string> call_from_1002(int seconds, const std::string& target = "1001", bool video = false, bool reinvite = false) {
+  return std::async(std::launch::async, [seconds, target, video, reinvite] {
     std::string command = std::string(ENGINE_PROBE_PATH) + " --server " + fixture::server() + " --transport tcp --user 1002 --password athenaphone --call " +
-                          target + " --srtp dtls --seconds " + std::to_string(seconds) + " 2>&1";
+                          target + " --srtp dtls --seconds " + std::to_string(seconds) + (video ? " --video on" : "") + (reinvite ? " --reinvite on" : "") + " 2>&1";
     std::string output;
     if (FILE* pipe = ::popen(command.c_str(), "r")) {
       std::array<char, 512> buffer;
@@ -105,7 +109,7 @@ class InboundTest : public ::testing::Test {
   static void SetUpTestSuite() {
     if (!fixture::reachable()) return;
     recorder = new Recorder;
-    engine = new Engine(*recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
+    engine = new Engine(*recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true, .null_video = true});
     engine->start(fixture::account(Transport::tcp), "athenaphone");
     registered = recorder->wait_registered();
   }
@@ -176,6 +180,86 @@ TEST_F(InboundTest, AnAnsweredCallCarriesMediaBothWays) {
   EXPECT_TRUE(engine->call(id)->encrypted);
   std::string output = caller.get();
   EXPECT_EQ(output.find("rtp_rx=0"), std::string::npos) << "the caller received no media: " << output;
+}
+
+TEST_F(InboundTest, AnAudioOfferRingsWithoutVideo) {
+  auto caller = call_from_1002(1);
+  auto call = ringing();
+  ASSERT_TRUE(call) << "no inbound call";
+  EXPECT_FALSE(call->video_offered);
+  engine->reject(call->id, 486);
+  caller.get();
+}
+
+TEST_F(InboundTest, AVideoOfferAnsweredWithVideoHasVideo) {
+  auto caller = call_from_1002(3, "1001", true);
+  auto call = ringing();
+  ASSERT_TRUE(call) << "no inbound call";
+  EXPECT_TRUE(call->video_offered);
+  engine->answer(call->id, true);
+  int id = call->id;
+  auto active = recorder->wait_for([id](const CallStatus& c) { return c.id == id && c.state == CallState::active && c.video; });
+  ASSERT_TRUE(active) << "the answered call has no video";
+  EXPECT_TRUE(active->video_sending);
+  std::string output = caller.get();
+  EXPECT_NE(output.find("video active=1"), std::string::npos) << output;
+}
+
+TEST_F(InboundTest, AVideoOfferAnsweredWithoutVideoGoesOnInAudio) {
+  auto caller = call_from_1002(3, "1001", true);
+  auto call = ringing();
+  ASSERT_TRUE(call) << "no inbound call";
+  ASSERT_TRUE(call->video_offered);
+  engine->answer(call->id, false);
+  int id = call->id;
+  ASSERT_TRUE(recorder->wait_for([id](const CallStatus& c) { return c.id == id && c.state == CallState::active; }));
+  std::this_thread::sleep_for(500ms);
+  EXPECT_FALSE(engine->call(id)->video);
+  EXPECT_EQ(engine->media_stats(id, Media::video).packets_sent, 0u);
+  std::string output = caller.get();
+  EXPECT_NE(output.find("answered=1"), std::string::npos) << output;
+  EXPECT_NE(output.find("video active=0"), std::string::npos) << output;
+}
+
+// RFC 3264 section 8: a new offer on the call may bring back a stream the
+// answer refused, and the answer to it may refuse it again. Asterisk sends
+// such a re-INVITE by itself now and then; here the caller forces one.
+TEST_F(InboundTest, AVideoReofferAfterAnsweringWithoutVideoStaysInAudio) {
+  auto caller = call_from_1002(3, "1001", true, true);
+  auto call = ringing();
+  ASSERT_TRUE(call) << "no inbound call";
+  engine->answer(call->id, false);
+  int id = call->id;
+  ASSERT_TRUE(recorder->wait_for([id](const CallStatus& c) { return c.id == id && c.state == CallState::active; }));
+  std::this_thread::sleep_for(1500ms);
+  ASSERT_TRUE(engine->call(id));
+  EXPECT_EQ(engine->call(id)->state, CallState::active);
+  EXPECT_FALSE(engine->call(id)->video);
+  std::string output = caller.get();
+  EXPECT_NE(output.find("re-INVITE sent"), std::string::npos) << output;
+  EXPECT_NE(output.find("answered=1"), std::string::npos) << output;
+  EXPECT_NE(output.find("video active=0"), std::string::npos) << output;
+}
+
+// Video both ways on an answered call, for the same reason as above only
+// where the fixture has host networking.
+TEST_F(InboundTest, AnAnsweredVideoCallCarriesVideoBothWays) {
+  if (std::getenv("ENGINE_TEST_SERVER") == nullptr) {
+    GTEST_SKIP() << "needs the fixture with host networking (Linux), named by ENGINE_TEST_SERVER; Docker Desktop's NAT drops the engine's DTLS handshake";
+  }
+  auto caller = call_from_1002(4, "1001", true);
+  auto call = ringing();
+  ASSERT_TRUE(call) << "no inbound call";
+  engine->answer(call->id, true);
+  int id = call->id;
+  ASSERT_TRUE(recorder->wait_for([id](const CallStatus& c) { return c.id == id && c.state == CallState::active && c.video; }));
+  std::this_thread::sleep_for(2500ms);
+  MediaStats stats = engine->media_stats(id, Media::video);
+  EXPECT_GT(stats.packets_sent, 10u) << "the engine sent no video";
+  EXPECT_GT(stats.packets_received, 10u) << "the engine received no video";
+  EXPECT_EQ(stats.codec, "VP8/90000");
+  std::string output = caller.get();
+  EXPECT_EQ(output.find("video_rx=0"), std::string::npos) << "the caller received no video: " << output;
 }
 
 TEST_F(InboundTest, ARejectionReachesTheCallerAs486) {

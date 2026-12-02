@@ -11,7 +11,13 @@
 // plain RTP, BUNDLE) before the engine depends on it.
 //
 //   engine-probe --server 127.0.0.1 --transport tcp --user 1001 --password secret \
-//                --call 100 --srtp dtls [--ca ca.pem] [--seconds 8]
+//                --call 100 --srtp dtls [--ca ca.pem] [--seconds 8] [--video on]
+//                [--reinvite on]
+//
+// With --video on it offers video from color bars, renders what arrives into
+// nothing, and reports the video stream too. With --reinvite on it sends a
+// re-INVITE carrying the same offer once the call is up, so the far end has
+// to answer a new offer on an established call.
 //
 // The password may come from ENGINE_PROBE_PASSWORD instead of the command
 // line. Exit status 0 means registered, answered, and RTP received.
@@ -27,6 +33,8 @@
 #include <string>
 #include <thread>
 
+#include "engine/null_video.h"
+
 namespace {
 
 struct Options {
@@ -40,12 +48,40 @@ struct Options {
   std::string srtp = "off";
   std::string ca;
   int seconds = 8;
+  bool video = false;
+  bool reinvite = false;
 };
 
 std::atomic<int> reg_status{0};
 std::atomic<bool> call_confirmed{false};
 std::atomic<bool> call_disconnected{false};
 std::atomic<int> call_last_status{0};
+bool offer_video = false;
+
+// The call's media for offers and answers: audio, and video when asked for.
+pj::CallOpParam media_param() {
+  pj::CallOpParam op(true);
+  op.opt.audioCount = 1;
+  op.opt.videoCount = offer_video ? 1 : 0;
+  op.opt.textCount = 0;
+  return op;
+}
+
+// The video stream's state and packet counts, when the call has one.
+void report_video(pj::Call& call) {
+  for (const auto& media : call.getInfo().media) {
+    if (media.type != PJMEDIA_TYPE_VIDEO) continue;
+    long rx = 0, tx = 0;
+    if (media.status == PJSUA_CALL_MEDIA_ACTIVE) {
+      pj::StreamStat stat = call.getStreamStat(media.index);
+      rx = static_cast<long>(stat.rtcp.rxStat.pkt);
+      tx = static_cast<long>(stat.rtcp.txStat.pkt);
+    }
+    std::cout << "probe: video active=" << (media.status == PJSUA_CALL_MEDIA_ACTIVE) << " video_tx=" << tx << " video_rx=" << rx << std::endl;
+    return;
+  }
+  std::cout << "probe: video active=0 video_tx=0 video_rx=0" << std::endl;
+}
 
 class ProbeCall;
 
@@ -104,7 +140,7 @@ void dump_dropped(pjsip_tp_dropped_data* dropped) {
 
 void ProbeAccount::onIncomingCall(pj::OnIncomingCallParam& prm) {
   incoming = std::make_unique<ProbeCall>(*this, prm.callId);
-  pj::CallOpParam answer;
+  pj::CallOpParam answer = media_param();
   answer.statusCode = PJSIP_SC_OK;
   incoming->answer(answer);
 }
@@ -123,6 +159,10 @@ bool parse(int argc, char** argv, Options& options) {
       options.port = std::stoi(value);
     } else if (flag == "--seconds") {
       options.seconds = std::stoi(value);
+    } else if (flag == "--video") {
+      options.video = value == "on";
+    } else if (flag == "--reinvite") {
+      options.reinvite = value == "on";
     } else {
       return false;
     }
@@ -159,6 +199,19 @@ int run(const Options& options) {
   endpoint.transportCreate(transport_type(options.transport), transport);
   endpoint.libStart();
   endpoint.audDevManager().setNullDev();
+  offer_video = options.video;
+  int capture = PJMEDIA_VID_DEFAULT_CAPTURE_DEV;
+  int render = PJMEDIA_VID_DEFAULT_RENDER_DEV;
+  if (options.video) {
+    if (!athenaphone::engine::null_video::register_renderer()) {
+      std::cerr << "probe: PJSIP refused the null video renderer" << std::endl;
+      return 2;
+    }
+    for (const pj::VideoDevInfo& device : endpoint.vidDevManager().enumDev2()) {
+      if (device.driver == "Colorbar" && device.name == "Colorbar generator") capture = device.id;
+      if (device.driver == athenaphone::engine::null_video::driver) render = device.id;
+    }
+  }
   pjsip_tpmgr_set_drop_data_cb(pjsip_endpt_get_tpmgr(pjsua_get_pjsip_endpt()), &dump_dropped);
 
   std::string hostport = options.server + (options.port ? ":" + std::to_string(options.port) : "");
@@ -171,6 +224,10 @@ int run(const Options& options) {
   account_config.sipConfig.authCreds.push_back(pj::AuthCredInfo("digest", "*", options.user, 0, options.password));
   account_config.natConfig.iceEnabled = true;
   account_config.mediaConfig.rtcpMuxEnabled = true;
+  account_config.videoConfig.autoShowIncoming = true;
+  account_config.videoConfig.autoTransmitOutgoing = true;
+  account_config.videoConfig.defaultCaptureDevice = capture;
+  account_config.videoConfig.defaultRenderDevice = render;
   if (options.srtp != "off") {
     // optional: offer RTP/AVP carrying both keyings, accept a plain answer.
     account_config.mediaConfig.srtpUse = options.srtp == "optional" ? PJMEDIA_SRTP_OPTIONAL : PJMEDIA_SRTP_MANDATORY;
@@ -196,23 +253,29 @@ int run(const Options& options) {
       rx = static_cast<long>(stat.rtcp.rxStat.pkt);
       tx = static_cast<long>(stat.rtcp.txStat.pkt);
       answered = true;
+      report_video(*account->incoming);
     }
     account->incoming.reset();
   }
   if (registered && !options.call.empty()) {
     auto call = std::make_unique<ProbeCall>(*account);
-    pj::CallOpParam op(true);
-    op.opt.videoCount = 0;
+    pj::CallOpParam op = media_param();
     call->makeCall("sip:" + options.call + "@" + options.domain, op);
     for (int i = 0; i < 100 && !call_confirmed && !call_disconnected; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     answered = call_confirmed;
     if (answered) {
+      if (options.reinvite) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        call->reinvite(media_param());
+        std::cout << "probe: re-INVITE sent" << std::endl;
+      }
       std::this_thread::sleep_for(std::chrono::seconds(options.seconds));
       pj::StreamStat stat = call->getStreamStat(0);
       rx = static_cast<long>(stat.rtcp.rxStat.pkt);
       tx = static_cast<long>(stat.rtcp.txStat.pkt);
       pj::StreamInfo stream = call->getStreamInfo(0);
       std::cout << "probe: codec " << stream.codecName << "/" << stream.codecClockRate << " transport " << stream.remoteRtpAddress << std::endl;
+      report_video(*call);
       pj::CallOpParam hangup;
       call->hangup(hangup);
       for (int i = 0; i < 50 && !call_disconnected; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -232,7 +295,7 @@ int main(int argc, char** argv) {
   Options options;
   if (!parse(argc, argv, options)) {
     std::cerr << "usage: engine-probe --server HOST [--port N] [--domain D] --transport udp|tcp|tls --user U [--password P] [--call EXT]"
-                 " [--srtp off|sdes|dtls] [--ca PEM] [--seconds N]"
+                 " [--srtp off|sdes|dtls] [--ca PEM] [--seconds N] [--video on] [--reinvite on]"
               << std::endl;
     return 2;
   }

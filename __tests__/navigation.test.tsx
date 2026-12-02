@@ -35,6 +35,7 @@ jest.mock('../src/services/CallController', () => ({
     placeCall: jest.fn(() => Promise.resolve()),
     hangup: jest.fn(),
     connectActiveAccount: jest.fn(() => Promise.resolve()),
+    drawsVideo: jest.fn(() => false),
   },
 }));
 

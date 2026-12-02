@@ -24,6 +24,7 @@ import ReactTestRenderer, {
 import { ActionButton } from '../src/components/ActionButton';
 import { DialogHost } from '../src/components/DialogHost';
 import { Watermark } from '../src/components/Logo';
+import { PjsipVideoView } from '../src/components/PjsipVideoView';
 import { StatusDot } from '../src/components/StatusDot';
 import { VideoCallToolbar } from '../src/components/VideoCallToolbar';
 import { CallScreen } from '../src/screens/CallScreen';
@@ -46,6 +47,7 @@ jest.mock('../src/services/CallController', () => ({
     sendDtmf: jest.fn(),
     blindTransfer: jest.fn(),
     connectActiveAccount: jest.fn(() => Promise.resolve()),
+    drawsVideo: jest.fn(() => false),
   },
 }));
 
@@ -501,6 +503,44 @@ describe('a call in progress', () => {
 
     seed([active, makeCall({ id: 'call-2', state: 'held' })]);
     expect(hasText(root, '1 other call on hold')).toBe(true);
+  });
+});
+
+describe('a video call on the PJSIP engine, which draws its own video', () => {
+  const video = makeCall({
+    hasVideo: true,
+    videoEnabled: true,
+    answeredAt: NOW - 3_000,
+    remoteDisplayName: 'Lobby camera',
+  });
+
+  const drawn = (root: ReactTestInstance) =>
+    root.findAllByType(PjsipVideoView).map(view => Boolean(view.props.preview));
+
+  beforeEach(() => controller.drawsVideo.mockReturnValue(true));
+  afterEach(() => controller.drawsVideo.mockReturnValue(false));
+
+  it('shows the far end and our camera, with nothing drawn over the picture', () => {
+    seed([video]);
+    const { root } = render();
+    expect(drawn(root)).toEqual([false, true]);
+    expect(root.findAll(node => (node.type as unknown) === 'RTCView')).toEqual(
+      [],
+    );
+    expect(root.findAllByType(Watermark)).toHaveLength(0);
+    expect(root.findAllByType(VideoCallToolbar)).toHaveLength(1);
+  });
+
+  it('drops our camera while it is not going out', () => {
+    seed([{ ...video, videoEnabled: false }]);
+    expect(drawn(render().root)).toEqual([false]);
+  });
+
+  it('draws no video before the call is up', () => {
+    seed([{ ...video, state: 'connecting', answeredAt: undefined }]);
+    const { root } = render();
+    expect(drawn(root)).toEqual([]);
+    expect(root.findAllByType(Watermark)).toHaveLength(1);
   });
 });
 

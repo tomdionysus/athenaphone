@@ -38,6 +38,12 @@ export interface PjsipCall {
   muted: boolean;
   endedLocally: boolean;
   encrypted: boolean;
+  /** Inbound: the far end offered video. */
+  videoOffered: boolean;
+  /** A video stream is up. */
+  video: boolean;
+  /** Our camera is going out on it. */
+  videoSending: boolean;
 }
 
 export interface PjsipDtmf {

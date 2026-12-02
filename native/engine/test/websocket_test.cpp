@@ -377,7 +377,7 @@ class WebSocketLive : public ::testing::Test {
 
 TEST_F(WebSocketLive, RegistersOverWs) {
   Recorder recorder;
-  Engine engine(recorder, {fixture::log_level(), true, {}});
+  Engine engine(recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
   engine.start(over_websocket(false), "athenaphone");
   auto registered = recorder.wait_for(Registration::State::registered);
   ASSERT_TRUE(registered);
@@ -388,7 +388,7 @@ TEST_F(WebSocketLive, RegistersOverWssVerifyingTheServer) {
   std::string ca = fixture::ca();
   ASSERT_FALSE(ca.empty());
   Recorder recorder;
-  Engine engine(recorder, {fixture::log_level(), true, {}});
+  Engine engine(recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
   engine.start(over_websocket(true), "athenaphone", ca);
   auto registered = recorder.wait_for(Registration::State::registered);
   ASSERT_TRUE(registered);
@@ -397,7 +397,7 @@ TEST_F(WebSocketLive, RegistersOverWssVerifyingTheServer) {
 
 TEST_F(WebSocketLive, RefusesWssWhenTheServersCaIsNotTrusted) {
   Recorder recorder;
-  Engine engine(recorder, {fixture::log_level(), true, {}});
+  Engine engine(recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
   engine.start(over_websocket(true), "athenaphone");
   EXPECT_TRUE(recorder.wait_for(Registration::State::failed));
   EXPECT_FALSE(recorder.wait_for(Registration::State::registered, 1s));
@@ -405,7 +405,7 @@ TEST_F(WebSocketLive, RefusesWssWhenTheServersCaIsNotTrusted) {
 
 TEST_F(WebSocketLive, UnregistersOverWs) {
   Recorder recorder;
-  Engine engine(recorder, {fixture::log_level(), true, {}});
+  Engine engine(recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
   engine.start(over_websocket(false), "athenaphone");
   ASSERT_TRUE(recorder.wait_for(Registration::State::registered));
   engine.unregister();

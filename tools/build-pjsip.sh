@@ -5,12 +5,12 @@
 # Copyright (C) 2026 Tom Cully <mail@tomcully.com>
 # Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 #
-# Build PJSIP with OpenSSL and Opus from pinned, checksummed sources.
+# Build PJSIP with OpenSSL, Opus and libvpx from pinned, checksummed sources.
 #
 #   tools/build-pjsip.sh fetch           download and verify the sources
 #   tools/build-pjsip.sh ndk             download and verify the Android NDK (Linux x86_64;
 #                                        elsewhere set ANDROID_NDK_ROOT to the SDK's NDK)
-#   tools/build-pjsip.sh host            OpenSSL, Opus and PJSIP for this machine
+#   tools/build-pjsip.sh host            OpenSSL, Opus, libvpx and PJSIP for this machine
 #   tools/build-pjsip.sh android <abi>   the same for Android: arm64-v8a or x86_64
 #
 # Everything goes under build/pjsip/ (WORK overrides). JOBS sets the
@@ -34,6 +34,14 @@ OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
 OPUS_VERSION=1.6.1
 OPUS_URL="https://downloads.xiph.org/releases/opus/opus-$OPUS_VERSION.tar.gz"
 OPUS_SHA256=6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1
+
+# VP8 is what is offered; H.264 on Android comes from the platform's
+# MediaCodec. libvpx keeps VP9, which PJSIP's codec links whether offered or
+# not (config_site turns it off).
+VPX_VERSION=1.17.0
+VPX_URL="https://github.com/webmproject/libvpx/archive/refs/tags/v$VPX_VERSION.tar.gz"
+VPX_SHA256=1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a
+VPX_OPTIONS="--disable-shared --enable-static --enable-pic --disable-examples --disable-tools --disable-docs --disable-unit-tests"
 
 # The NDK the app builds with (android/build.gradle, ndkVersion 27.1.12297006).
 NDK_RELEASE=r27b
@@ -69,6 +77,7 @@ fetch() {
   download "$PJSIP_URL" "$SRC/pjproject-$PJSIP_VERSION.tar.gz" "$PJSIP_SHA256" sha256
   download "$OPENSSL_URL" "$SRC/openssl-$OPENSSL_VERSION.tar.gz" "$OPENSSL_SHA256" sha256
   download "$OPUS_URL" "$SRC/opus-$OPUS_VERSION.tar.gz" "$OPUS_SHA256" sha256
+  download "$VPX_URL" "$SRC/libvpx-$VPX_VERSION.tar.gz" "$VPX_SHA256" sha256
   echo "sources verified in $SRC"
 }
 
@@ -91,7 +100,8 @@ unpack() {
 }
 
 # The PJSIP settings every target shares: TLS and DTLS-SRTP on OpenSSL, SDES
-# as well, and DTLS-SRTP offered first, as WebRTC servers require.
+# as well, and DTLS-SRTP offered first, as WebRTC servers require. Video with
+# VP8 and PJSIP's own libyuv; the color bar source stays, for tests.
 config_site() {
   cat > "$1/pjlib/include/pj/config_site.h" <<EOF
 $2
@@ -100,6 +110,8 @@ $2
 #define PJMEDIA_SRTP_HAS_DTLS 1
 #define PJMEDIA_SRTP_HAS_SDES 1
 #define PJMEDIA_HAS_OPUS_CODEC 1
+#define PJMEDIA_HAS_VIDEO 1
+#define PJMEDIA_HAS_VPX_CODEC_VP9 0
 /* The default 4000 bytes refuses an INVITE whose SDP a media relay has
    filled with ICE candidates; servers send messages well past that. */
 #define PJSIP_MAX_PKT_LEN 16384
@@ -124,11 +136,15 @@ host() {
   unpack "opus-$OPUS_VERSION" "$build/opus"
   (cd "$build/opus" && ./configure --prefix="$deps" --disable-shared --disable-doc --disable-extra-programs && make -j"$JOBS" && make install)
 
+  unpack "libvpx-$VPX_VERSION" "$build/libvpx"
+  # shellcheck disable=SC2086
+  (cd "$build/libvpx" && ./configure --prefix="$deps" $VPX_OPTIONS && make -j"$JOBS" && make install)
+
   unpack "pjproject-$PJSIP_VERSION" "$build/pjproject"
   config_site "$build/pjproject" ""
   (cd "$build/pjproject" &&
-    ./configure --prefix="$out" --with-ssl="$deps" --with-opus="$deps" --disable-video --disable-sound \
-      --disable-libyuv --disable-libwebrtc --disable-sdl --disable-ffmpeg --disable-v4l2 --disable-openh264 &&
+    ./configure --prefix="$out" --with-ssl="$deps" --with-opus="$deps" --with-vpx="$deps" --disable-sound \
+      --disable-libwebrtc --disable-sdl --disable-ffmpeg --disable-v4l2 --disable-openh264 &&
     make dep && make -j"$JOBS" && make install)
   echo "host build in $out"
 }
@@ -136,8 +152,8 @@ host() {
 android() {
   abi="$1"
   case "$abi" in
-    arm64-v8a) triple=aarch64-linux-android openssl_target=android-arm64 ;;
-    x86_64) triple=x86_64-linux-android openssl_target=android-x86_64 ;;
+    arm64-v8a) triple=aarch64-linux-android openssl_target=android-arm64 vpx_target=arm64-android-gcc ;;
+    x86_64) triple=x86_64-linux-android openssl_target=android-x86_64 vpx_target=x86_64-android-gcc ;;
     *) echo "unknown ABI: $abi (arm64-v8a or x86_64)" >&2; exit 2 ;;
   esac
   [ -x "$NDK/ndk-build" ] || { echo "no NDK at $NDK: run tools/build-pjsip.sh ndk" >&2; exit 1; }
@@ -165,12 +181,29 @@ android() {
       ./configure --host="$triple" --prefix="$deps" --disable-shared --disable-doc --disable-extra-programs &&
     make -j"$JOBS" && make install)
 
+  unpack "libvpx-$VPX_VERSION" "$build/libvpx"
+  # shellcheck disable=SC2086
+  (cd "$build/libvpx" &&
+    CC="$toolchain/bin/$triple$ANDROID_API-clang" CXX="$toolchain/bin/$triple$ANDROID_API-clang++" \
+      AR="$toolchain/bin/llvm-ar" AS="$toolchain/bin/$triple$ANDROID_API-clang" LD="$toolchain/bin/$triple$ANDROID_API-clang" \
+      STRIP="$toolchain/bin/llvm-strip" NM="$toolchain/bin/llvm-nm" \
+      ./configure --target="$vpx_target" --prefix="$deps" $VPX_OPTIONS &&
+    make -j"$JOBS" && make install)
+
+  # Video turns on the OpenGL ES renderer and the camera; MediaCodec (H.264)
+  # is detected from the NDK's libmediandk.
   unpack "pjproject-$PJSIP_VERSION" "$build/pjproject"
   config_site "$build/pjproject" "#define PJ_CONFIG_ANDROID 1"
   (cd "$build/pjproject" &&
     ANDROID_NDK_ROOT="$NDK" TARGET_ABI="$abi" APP_PLATFORM="android-$ANDROID_API" \
-      ./configure-android --use-ndk-cflags --prefix="$out" --with-ssl="$deps" --with-opus="$deps" &&
+      ./configure-android --use-ndk-cflags --prefix="$out" --with-ssl="$deps" --with-opus="$deps" --with-vpx="$deps" &&
     make dep && make -j"$JOBS" && make install)
+
+  # PJSIP's camera on Android is Java (org.pjsip, found by name from C):
+  # android/engine compiles these with the app.
+  mkdir -p "$out/java/org/pjsip"
+  cp "$build/pjproject/pjmedia/src/pjmedia-videodev/android/PjCamera2.java" \
+    "$build/pjproject/pjmedia/src/pjmedia-videodev/android/PjCameraInfo2.java" "$out/java/org/pjsip/"
   echo "android $abi build in $out"
 }
 

@@ -5,24 +5,71 @@ to [`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
 
 ## Resume here
 
-**Handoff (paused on the maintainer's word, to save tokens).** Branch
+**Handoff (step 5 committed; its Android and Node gates still to run).** Branch
 `develop`. Start fresh; write a handoff here and ask for a /clear before
 the context passes about 200k tokens.
 
-- Done and pushed: the engine swap's steps 3, 4 (SIP over WebSocket, proven
-  on a phone over WSS) and 6 (the trace through `sipTrace`, redacted;
-  `[media]` lines; end reasons; 488 before ringing). The registration halt
-  on refused credentials; the dialpad digits lined up; the end-call glyph.
-- Last step: the lost-resume fix (see the finding below):
-  `native/engine/engine.cpp` applies a hold or resume from PJSIP's timer
-  once no offer of ours is out, and `calls_test.cpp` forces the case
-  deterministically. If the commit after this handoff says "Apply a hold
-  or resume only once no offer of ours is out", it passed every gate and
-  is in; if not, it is uncommitted in the working tree: run the gates once
-  (`npm run check`, `npm run format:check`, `build/native/engine_tests`,
-  `npm run test:pjsip` with `ATHENA_FIXTURE_UP=1`, `tools/ci.sh android`),
-  and commit it if they pass.
-- Next: step 5 (video and BUNDLE), then step 7 (the live suites on PJSIP;
+- Done and pushed: steps 3, 4 and 6 of the engine swap, and the lost-resume
+  fix (e0c55b1).
+- Step 5 (video), committed on the maintainer's word once the host build,
+  `engine_tests` (118 of 120, the two host-networking skips), `npm run
+  check` (939, 4 todo) and `format:check` passed. Not yet run on it:
+  `npm run test:pjsip`, the Android PJSIP build and `tools/ci.sh android`,
+  and a phone (camera, both windows):
+  - Build: libvpx 1.17.0 pinned (checksum matches the v1.17.0 tag's
+    tree), `PJMEDIA_HAS_VIDEO`, VP9 built but not offered (PJSIP's vpx.c
+    links it regardless), the AVI device kept (pjsua_vid links it). The
+    Android build installs `org.pjsip.PjCamera2`/`PjCameraInfo2` to
+    `build/pjsip/android-<abi>/java`, which `android/engine` compiles
+    (consumer keep rules added). Host build done on the Mac; the Android
+    build (`tools/build-pjsip.sh android arm64-v8a`) not yet re-run.
+  - Engine: `place_call`/`answer` take video; `add_video` (a re-INVITE,
+    queued like hold), `set_video_sending`, `switch_camera`;
+    `CallStatus.video_offered/video/video_sending`; `media_stats(id,
+    Media::video)`; `set_remote_window`/`set_preview_window` (an
+    ANativeWindow on Android; PJSIP's renderer takes over the reference
+    it is handed, so the engine hands it one of its own); each call keeps
+    its own media setting, since PJSIP's defaults offer video to every
+    call. `null_video` option: color bars and `native/engine/null_video.cpp`,
+    a counting renderer, so tests run without a camera or display.
+  - Tests: `native/engine/test/video_test.cpp` (8), inbound video tests in
+    `inbound_test.cpp`, engine-probe `--video on`. Bindings: Node, JNI,
+    Kotlin module, `PjsipVideoView` (Kotlin and `src/components`),
+    `PjsipClient` and `CallScreen` (`Engine.drawsVideo`).
+- Found and fixed (the abort that blocked the commit):
+  `InboundTest.AVideoOfferAnsweredWithoutVideoGoesOnInAudio` aborted about
+  one run in two. Cause: our answer agreed to `a=rtcp-mux`, so PJSIP cut
+  the audio ICE transport down to one component; Asterisk's re-offer
+  then left `a=rtcp-mux` off the audio line (a component 2 candidate),
+  and building the answer, DTLS asked ICE for component 2's default
+  candidate: `pj_ice_strans_get_def_cand` asserts `comp_id <= comp_cnt`.
+  Any far end could abort the app this way. Fix (the maintainer's
+  choice): `SipCall::onCallRxOffer` answers such a re-offer 488, which
+  keeps the call's session (RFC 3261 section 14.2).
+  `InboundTest.AVideoReofferAfterAnsweringWithoutVideoStaysInAudio` forces
+  it on every run (engine-probe `--reinvite on`); 4 of 4 aborted before
+  the fix. To report to PJSIP later, on the maintainer's word only.
+- Found and fixed in the gate: `VideoTest.ThePreviewShowsTheCameraWhile
+  ItHasAWindow` failed every run. A stream not sending names no camera
+  (`cap_dev` is `PJMEDIA_VID_INVALID_DEV`), so the preview neither started
+  nor stopped; and a preview started anew used the default renderer
+  rather than the engine's (on the Mac that hung the test). The engine
+  now keeps the camera its calls last sent from (or switched to) for the
+  preview, and starts it on its own renderer.
+- BUNDLE, measured: Asterisk (`webrtc = yes`) offers `a=group:BUNDLE`
+  with audio and video on one port; PJSIP answers without the group, each
+  stream on its own port, and Asterisk accepts that answer (inbound video
+  test passes at the signalling level). Media both ways on such a call
+  needs the fixture with host networking (Linux,
+  `InboundTest.AnAnsweredVideoCallCarriesVideoBothWays`). An offer of ours
+  carries no group; Asterisk's echo answers it, VP8 both ways (probe).
+- Next: the rest of step 5's gates: `npm run test:pjsip`,
+  `tools/build-pjsip.sh android arm64-v8a`, `tools/ci.sh android`; then a
+  phone (camera, both windows). The engine builds with `cmake -S native -B
+  build/native -DENGINE_BUILD_TESTING=ON -DENGINE_BUILD_NODE=ON
+  -DENGINE_WARNINGS_AS_ERRORS=ON`, in a fresh build directory, since
+  pkg-config results are cached.
+- Then step 7 (the live suites on PJSIP;
   the four `it.todo` tests), step 8 (remove JsSIP and react-native-webrtc),
   step 9 (phone checks, including hold, mute, DTMF and a provider by ear).
   Gaps: TURN unproven on the engine, IPv6 for the WebSocket transport,
@@ -210,6 +257,9 @@ Not reopened without asking the maintainer.
   app's own NDK: the build cluster is aarch64 and Google ships the Linux NDK
   for x86_64 only. The host builds (Linux, for the engine core and its tests)
   run on the cluster.
+- Video codecs on PJSIP: VP8 from libvpx (built from source, on every
+  build) and H.264 through Android's MediaCodec (PJSIP's `and_media`,
+  Android only). No OpenH264.
 - BUNDLE: measured in step 1 of the engine work (what PJSIP does, what
   Asterisk and AthenaSIP accept), then decided.
 - Dark only. The accent marks position, never approval; green, amber and red

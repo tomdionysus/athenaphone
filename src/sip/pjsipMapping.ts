@@ -231,6 +231,11 @@ export function callChanges(
   const changes: Partial<Call> = {
     state: callState(reported, answered),
     muted: reported.muted,
+    // Ringing, a video offer makes it a video call until answered; then
+    // whether video was agreed.
+    hasVideo:
+      reported.video || (reported.state === 'ringing' && reported.videoOffered),
+    videoEnabled: reported.videoSending,
   };
   if (reported.state === 'active' && !answered) {
     changes.answeredAt = now;

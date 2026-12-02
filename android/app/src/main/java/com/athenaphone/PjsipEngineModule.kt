@@ -8,6 +8,8 @@
 package com.athenaphone
 
 import android.util.Base64
+import android.util.Log
+import android.view.Surface
 import com.athenaphone.engine.PjsipEngine
 import java.security.KeyStore
 import com.facebook.react.ReactPackage
@@ -105,9 +107,16 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
 
   @ReactMethod fun unregister(promise: Promise) = run(promise) { engine.nativeUnregister(); null }
 
-  @ReactMethod fun placeCall(target: String, promise: Promise) = run(promise) { engine.nativePlaceCall(target) }
+  @ReactMethod fun placeCall(target: String, video: Boolean, promise: Promise) = run(promise) { engine.nativePlaceCall(target, video) }
 
-  @ReactMethod fun answer(id: Int, promise: Promise) = run(promise) { engine.nativeAnswer(id); null }
+  @ReactMethod fun answer(id: Int, video: Boolean, promise: Promise) = run(promise) { engine.nativeAnswer(id, video); null }
+
+  @ReactMethod fun addVideo(id: Int, promise: Promise) = run(promise) { engine.nativeAddVideo(id); null }
+
+  @ReactMethod
+  fun setVideoSending(id: Int, sending: Boolean, promise: Promise) = run(promise) { engine.nativeSetVideoSending(id, sending); null }
+
+  @ReactMethod fun switchCamera(id: Int, promise: Promise) = run(promise) { engine.nativeSwitchCamera(id); null }
 
   @ReactMethod fun reject(id: Int, statusCode: Int, promise: Promise) = run(promise) { engine.nativeReject(id, statusCode); null }
 
@@ -124,8 +133,22 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
 
   @ReactMethod fun call(id: Int, promise: Promise) = run(promise) { engine.nativeCall(id) }
 
-  /** A call's media counters, as JSON. */
-  @ReactMethod fun mediaStats(id: Int, promise: Promise) = run(promise) { engine.nativeMediaStats(id) }
+  /** A call's media counters, audio or video, as JSON. */
+  @ReactMethod fun mediaStats(id: Int, video: Boolean, promise: Promise) = run(promise) { engine.nativeMediaStats(id, video) }
+
+  /**
+   * A video view's surface to the engine, or null as it goes. On the UI
+   * thread, from [PjsipVideoView]; before the engine runs there is no call
+   * to show, and the view hands its surface over again when it is recreated.
+   */
+  fun setVideoWindow(preview: Boolean, surface: Surface?) {
+    if (!created) return
+    try {
+      engine.nativeSetVideoWindow(preview, surface)
+    } catch (error: Exception) {
+      Log.w("AthenaPhone", "video window not set: ${error.message}")
+    }
+  }
 
   /** 4 logs every SIP message to logcat (AthenaPhoneSip); 1 only errors. */
   @ReactMethod fun setLogLevel(level: Int, promise: Promise) = run(promise) { engine.nativeSetLogLevel(level); null }
@@ -146,7 +169,11 @@ class PjsipEngineModule(private val context: ReactApplicationContext) : ReactCon
 }
 
 class PjsipEnginePackage : ReactPackage {
-  override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> = listOf(PjsipEngineModule(reactContext))
+  private var module: PjsipEngineModule? = null
 
-  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
+  override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
+    listOf(PjsipEngineModule(reactContext).also { module = it })
+
+  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> =
+    listOf(PjsipVideoViewManager { preview, surface -> module?.setVideoWindow(preview, surface) })
 }

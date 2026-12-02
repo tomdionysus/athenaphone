@@ -21,11 +21,19 @@ android {
 
     defaultConfig {
         minSdkVersion rootProject.ext.minSdkVersion
+        consumerProguardFiles "consumer-rules.pro"
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_STL=c++_shared"
                 abiFilters "arm64-v8a"
             }
+        }
+    }
+
+    sourceSets {
+        main {
+            // PJSIP's camera classes, which its C finds by name.
+            java.srcDirs += "../../build/pjsip/android-arm64-v8a/java"
         }
     }
 

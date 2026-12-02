@@ -10,8 +10,8 @@
  *
  * `CallController` drives an `Engine` and listens to its events; it never sees
  * JsSIP or PJSIP. The JsSIP implementation is `SipClient`; the PJSIP one
- * replaces it (TODO/pjsip-engine.md). The media streams are still
- * react-native-webrtc's until the PJSIP engine brings its own video view.
+ * replaces it (TODO/pjsip-engine.md). JsSIP's video comes as
+ * react-native-webrtc streams; PJSIP draws its own into PjsipVideoView.
  */
 
 import type { MediaStream } from 'react-native-webrtc';
@@ -53,6 +53,11 @@ export interface Engine {
   readonly currentAccount: SipAccount | undefined;
   readonly registrationStatus: RegistrationStatus;
   readonly calls: Call[];
+  /**
+   * True when the engine draws video into PjsipVideoView itself and has no
+   * streams to hand out; false when video comes as streams.
+   */
+  readonly drawsVideo: boolean;
   isConnected(): boolean;
 
   /** Register `account`, replacing whatever was running. */

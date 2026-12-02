@@ -216,7 +216,7 @@ class Traced : public Recorder {
 TEST(RegistrationTrace, HandsOverEachMessageWithItsTransportOnlyWhileOn) {
   if (!fixture::reachable()) GTEST_SKIP() << "the Asterisk fixture is not reachable at " << fixture::server();
   Traced traced;
-  Engine engine(traced, {fixture::log_level(), true, {}});
+  Engine engine(traced, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
 
   engine.start(fixture::account(Transport::tcp), "athenaphone");
   ASSERT_TRUE(traced.wait_for(State::registered));
@@ -309,7 +309,7 @@ AccountSettings at(const FakeRegistrar& registrar) {
 TEST(RegistrationRetryAfter, ReportsTheSecondsAFailureAskedFor) {
   FakeRegistrar registrar("SIP/2.0 403 Forbidden", "Retry-After: 30 (maintenance)\r\n");
   Recorder recorder;
-  Engine engine(recorder, {fixture::log_level(), true, {}});
+  Engine engine(recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
   engine.start(at(registrar), "secret");
   auto failed = recorder.wait_for(State::failed, 5s);
   ASSERT_TRUE(failed);
@@ -320,7 +320,7 @@ TEST(RegistrationRetryAfter, ReportsTheSecondsAFailureAskedFor) {
 TEST(RegistrationRetryAfter, ReportsMinusOneWhenTheFailureGaveNone) {
   FakeRegistrar registrar("SIP/2.0 403 Forbidden");
   Recorder recorder;
-  Engine engine(recorder, {fixture::log_level(), true, {}});
+  Engine engine(recorder, EngineOptions{.log_level = fixture::log_level(), .null_audio = true});
   engine.start(at(registrar), "secret");
   auto failed = recorder.wait_for(State::failed, 5s);
   ASSERT_TRUE(failed);

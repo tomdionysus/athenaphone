@@ -25,8 +25,11 @@ interface NativePjsipEngine {
   ): Promise<null>;
   stop(): Promise<null>;
   unregister(): Promise<null>;
-  placeCall(target: string): Promise<number>;
-  answer(id: number): Promise<null>;
+  placeCall(target: string, video: boolean): Promise<number>;
+  answer(id: number, video: boolean): Promise<null>;
+  addVideo(id: number): Promise<null>;
+  setVideoSending(id: number, sending: boolean): Promise<null>;
+  switchCamera(id: number): Promise<null>;
   reject(id: number, statusCode: number): Promise<null>;
   hangup(id: number): Promise<null>;
   hangupAll(): Promise<null>;
@@ -34,7 +37,7 @@ interface NativePjsipEngine {
   setMuted(id: number, muted: boolean): Promise<null>;
   sendDtmf(id: number, digits: string, method: PjsipDtmfMethod): Promise<null>;
   call(id: number): Promise<string | null>;
-  mediaStats(id: number): Promise<string | null>;
+  mediaStats(id: number, video: boolean): Promise<string | null>;
   setLogLevel(level: number): Promise<null>;
   setMessageTrace(on: boolean): Promise<null>;
   addListener(event: string): void;
@@ -88,10 +91,26 @@ export const PjsipEngine = {
     engine()
       .unregister()
       .then(() => undefined),
-  placeCall: (target: string) => engine().placeCall(target),
-  answer: (id: number) =>
+  placeCall: (target: string, video = false) =>
+    engine().placeCall(target, video),
+  /** Answer, with video when the call offered it and `video` asks. */
+  answer: (id: number, video = false) =>
     engine()
-      .answer(id)
+      .answer(id, video)
+      .then(() => undefined),
+  /** Offer video on a call without it (a re-INVITE). */
+  addVideo: (id: number) =>
+    engine()
+      .addVideo(id)
+      .then(() => undefined),
+  /** Stop or start our camera going out; the far end is not told. */
+  setVideoSending: (id: number, sending: boolean) =>
+    engine()
+      .setVideoSending(id, sending)
+      .then(() => undefined),
+  switchCamera: (id: number) =>
+    engine()
+      .switchCamera(id)
       .then(() => undefined),
   /** Decline an incoming call: 486 Busy Here unless told otherwise. */
   reject: (id: number, statusCode = 486) =>
@@ -138,9 +157,12 @@ export const PjsipEngine = {
     return json ? (JSON.parse(json) as PjsipCall) : undefined;
   },
 
-  /** A call's media counters; zeros once the call has no media. */
-  async mediaStats(id: number): Promise<PjsipMediaStats> {
-    const json = await engine().mediaStats(id);
+  /** A call's audio or video counters; zeros when it has no such media. */
+  async mediaStats(
+    id: number,
+    media: 'audio' | 'video' = 'audio',
+  ): Promise<PjsipMediaStats> {
+    const json = await engine().mediaStats(id, media === 'video');
     return json
       ? (JSON.parse(json) as PjsipMediaStats)
       : {

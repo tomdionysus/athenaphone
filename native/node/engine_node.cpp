@@ -159,6 +159,9 @@ napi_value object_of(napi_env env, const CallStatus& call) {
   set(env, object, "muted", make_bool(env, call.muted));
   set(env, object, "endedLocally", make_bool(env, call.ended_locally));
   set(env, object, "encrypted", make_bool(env, call.encrypted));
+  set(env, object, "videoOffered", make_bool(env, call.video_offered));
+  set(env, object, "video", make_bool(env, call.video));
+  set(env, object, "videoSending", make_bool(env, call.video_sending));
   return object;
 }
 
@@ -279,6 +282,13 @@ struct Call {
     CHECK(napi_get_value_bool(env, args[index], &value));
     return value;
   }
+
+  // A boolean argument that may be left out: false then.
+  bool optional_flag(size_t index) {
+    napi_valuetype type;
+    CHECK(napi_typeof(env, args[index], &type));
+    return type == napi_boolean && flag(index);
+  }
 };
 
 napi_value undefined(napi_env env) {
@@ -307,11 +317,14 @@ napi_value construct(napi_env env, napi_callback_info info) {
     EngineOptions options;
     if (count > 1) {
       options.log_level = static_cast<int>(number_property(env, args[1], "logLevel", 1));
-      options.null_audio = has(env, args[1], "nullAudio") && [&] {
+      auto option = [&](const char* name) {
+        if (!has(env, args[1], name)) return false;
         bool value;
-        CHECK(napi_get_value_bool(env, property(env, args[1], "nullAudio"), &value));
+        CHECK(napi_get_value_bool(env, property(env, args[1], name), &value));
         return value;
-      }();
+      };
+      options.null_audio = option("nullAudio");
+      options.null_video = option("nullVideo");
     }
     auto* binding = new Binding(env, args[0], options);
     CHECK(napi_wrap(env, self, binding, [](napi_env, void* data, void*) { delete static_cast<Binding*>(data); }, nullptr, nullptr));
@@ -380,15 +393,15 @@ napi_value close(napi_env env, napi_callback_info info) {
 
 napi_value place_call(napi_env env, napi_callback_info info) {
   return guarded(env, [&] {
-    Call call(env, info, 1);
-    return make_number(env, call.engine().place_call(string_of(env, call.args[0])));
+    Call call(env, info, 2);
+    return make_number(env, call.engine().place_call(string_of(env, call.args[0]), call.optional_flag(1)));
   });
 }
 
 napi_value answer(napi_env env, napi_callback_info info) {
   return guarded(env, [&] {
-    Call call(env, info, 1);
-    call.engine().answer(call.id(0));
+    Call call(env, info, 2);
+    call.engine().answer(call.id(0), call.optional_flag(1));
     return undefined(env);
   });
 }
@@ -434,6 +447,30 @@ napi_value set_muted(napi_env env, napi_callback_info info) {
   });
 }
 
+napi_value add_video(napi_env env, napi_callback_info info) {
+  return guarded(env, [&] {
+    Call call(env, info, 1);
+    call.engine().add_video(call.id(0));
+    return undefined(env);
+  });
+}
+
+napi_value set_video_sending(napi_env env, napi_callback_info info) {
+  return guarded(env, [&] {
+    Call call(env, info, 2);
+    call.engine().set_video_sending(call.id(0), call.flag(1));
+    return undefined(env);
+  });
+}
+
+napi_value switch_camera(napi_env env, napi_callback_info info) {
+  return guarded(env, [&] {
+    Call call(env, info, 1);
+    call.engine().switch_camera(call.id(0));
+    return undefined(env);
+  });
+}
+
 napi_value send_dtmf(napi_env env, napi_callback_info info) {
   return guarded(env, [&] {
     Call call(env, info, 3);
@@ -456,8 +493,11 @@ napi_value get_call(napi_env env, napi_callback_info info) {
 
 napi_value media_stats(napi_env env, napi_callback_info info) {
   return guarded(env, [&] {
-    Call call(env, info, 1);
-    MediaStats stats = call.engine().media_stats(call.id(0));
+    Call call(env, info, 2);
+    napi_valuetype type;
+    CHECK(napi_typeof(env, call.args[1], &type));
+    Media media = type == napi_string && string_of(env, call.args[1]) == "video" ? Media::video : Media::audio;
+    MediaStats stats = call.engine().media_stats(call.id(0), media);
     napi_value object;
     CHECK(napi_create_object(env, &object));
     set(env, object, "packetsSent", make_number(env, static_cast<double>(stats.packets_sent)));
@@ -496,6 +536,9 @@ napi_value init(napi_env env, napi_value exports) {
       {"setHold", nullptr, set_hold, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"setMuted", nullptr, set_muted, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"sendDtmf", nullptr, send_dtmf, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"addVideo", nullptr, add_video, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"setVideoSending", nullptr, set_video_sending, nullptr, nullptr, nullptr, napi_default, nullptr},
+      {"switchCamera", nullptr, switch_camera, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"call", nullptr, get_call, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"mediaStats", nullptr, media_stats, nullptr, nullptr, nullptr, napi_default, nullptr},
       {"registration", nullptr, registration, nullptr, nullptr, nullptr, napi_default, nullptr},

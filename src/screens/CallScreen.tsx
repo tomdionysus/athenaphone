@@ -32,6 +32,7 @@ import {
   VideoIcon,
 } from '../components/Icons';
 import { Watermark } from '../components/Logo';
+import { PjsipVideoView } from '../components/PjsipVideoView';
 import { PromptModal } from '../components/PromptModal';
 import { StatusDot } from '../components/StatusDot';
 import {
@@ -165,7 +166,14 @@ export function CallScreen() {
     call.state === 'remote-held';
 
   const name = call.remoteDisplayName ?? displayTarget(call.remoteUri);
-  const showVideo = call.hasVideo && Boolean(remoteStream);
+  // The PJSIP engine draws video into its own views, with no streams; JsSIP's
+  // comes as streams, shown once they arrive.
+  const drawsVideo = CallController.drawsVideo();
+  const showVideo =
+    call.hasVideo && (drawsVideo ? isConnected : Boolean(remoteStream));
+  const showPreview =
+    call.hasVideo &&
+    (drawsVideo ? isConnected && call.videoEnabled : Boolean(localStream));
   // With a picture up, the controls shrink to a bar that can be dragged off
   // whatever it would cover. The keypad still takes the full footer.
   const compact = showVideo && !isIncomingRinging && !showKeypad;
@@ -213,7 +221,9 @@ export function CallScreen() {
 
   return (
     <View style={styles.screen}>
-      {showVideo && remoteStream ? (
+      {showVideo && drawsVideo ? (
+        <PjsipVideoView style={StyleSheet.absoluteFill} />
+      ) : showVideo && remoteStream ? (
         <RTCView
           streamURL={remoteStream.toURL()}
           style={StyleSheet.absoluteFill}
@@ -265,7 +275,11 @@ export function CallScreen() {
           </View>
         )}
 
-        {call.hasVideo && localStream ? (
+        {showPreview && drawsVideo ? (
+          <View style={styles.pip}>
+            <PjsipVideoView preview style={styles.pipVideo} />
+          </View>
+        ) : showPreview && localStream ? (
           <View style={styles.pip}>
             <RTCView
               streamURL={localStream.toURL()}

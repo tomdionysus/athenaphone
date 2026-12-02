@@ -9,8 +9,9 @@
 // account starts the engine with its settings and CA, registration reports
 // become the app's status, an outbound call keeps its own id even when the
 // engine reports it before placeCall() has returned, an inbound call appears
-// with the caller's name, each call ends exactly once, and what the engine
-// cannot do yet (video, transfer) is reported rather than half done.
+// with the caller's name, each call ends exactly once, video reaches the
+// engine and its reports reach the call, and what the engine cannot do yet
+// (transfer) is reported rather than half done.
 
 import { PjsipClient, type PjsipBinding } from '../src/sip/PjsipClient';
 import type { PjsipCall } from '../src/sip/pjsipTypes';
@@ -29,6 +30,9 @@ function fakeBinding() {
     unregister: done(),
     placeCall: jest.fn().mockResolvedValue(3),
     answer: done(),
+    addVideo: done(),
+    setVideoSending: done(),
+    switchCamera: done(),
     reject: done(),
     hangup: done(),
     hangupAll: done(),
@@ -87,6 +91,9 @@ function report(changes: Partial<PjsipCall> = {}): PjsipCall {
     muted: false,
     endedLocally: false,
     encrypted: false,
+    videoOffered: false,
+    video: false,
+    videoSending: false,
     ...changes,
   };
 }
@@ -369,7 +376,10 @@ describe('PjsipClient outbound calls', () => {
   it('dials the full URI and tracks the call by its own id', async () => {
     const { binding, client, of } = await started();
     const call = await client.placeCall('100');
-    expect(binding.placeCall).toHaveBeenCalledWith('sip:100@example.com');
+    expect(binding.placeCall).toHaveBeenCalledWith(
+      'sip:100@example.com',
+      false,
+    );
     expect(call).toMatchObject({
       accountId: 'acct-1',
       direction: 'outbound',
@@ -439,11 +449,11 @@ describe('PjsipClient outbound calls', () => {
     );
   });
 
-  it('calls with audio when asked for video, and says why', async () => {
+  it('calls with video when asked for video, and reports no error', async () => {
     const { client, of } = await started();
     const call = await client.placeCall('100', { video: true });
-    expect(call.hasVideo).toBe(false);
-    expect(of('error')[0].message).toMatch(/Video is not available/);
+    expect(call.hasVideo).toBe(true);
+    expect(of('error')).toEqual([]);
   });
 
   it('passes in-call requests on with the engine id', async () => {
@@ -507,7 +517,7 @@ describe('PjsipClient inbound calls', () => {
     emit('call', inbound());
     const [{ id }] = of('call:new');
     await client.answerCall(id);
-    expect(binding.answer).toHaveBeenCalledWith(9);
+    expect(binding.answer).toHaveBeenCalledWith(9, false);
     emit('call', inbound({ state: 'active', statusCode: 200 }));
     expect(of('call:update').map(c => c.state)).toEqual([
       'answering',
@@ -700,14 +710,100 @@ describe('PjsipClient where the engine has no support yet', () => {
     ]);
   });
 
-  it('refuses to upgrade to video, and has no streams', async () => {
+  it('has no media streams: the engine draws video itself', async () => {
     const { client } = await started();
-    await expect(client.upgradeToVideo()).rejects.toThrow(
-      /Video is not available/,
-    );
-    client.setVideoEnabled();
-    client.switchCamera();
     expect(client.getLocalStream()).toBeUndefined();
     expect(client.getRemoteStream()).toBeUndefined();
+  });
+});
+
+describe('PjsipClient video', () => {
+  it('places a video call with video, and an audio call without', async () => {
+    const { binding, client } = await started();
+    const video = await client.placeCall('100', { video: true });
+    expect(binding.placeCall).toHaveBeenLastCalledWith(
+      'sip:100@example.com',
+      true,
+    );
+    expect(video).toEqual(
+      expect.objectContaining({ hasVideo: true, videoEnabled: true }),
+    );
+    binding.placeCall.mockResolvedValueOnce(4);
+    const audio = await client.placeCall('101');
+    expect(binding.placeCall).toHaveBeenLastCalledWith(
+      'sip:101@example.com',
+      false,
+    );
+    expect(audio.hasVideo).toBe(false);
+  });
+
+  it('rings a video offer as a video call, and answers with video by default', async () => {
+    const { binding, client, emit, of } = await started();
+    emit(
+      'call',
+      report({
+        id: 8,
+        direction: 'inbound',
+        state: 'ringing',
+        videoOffered: true,
+      }),
+    );
+    const [ringing] = of('call:new');
+    expect(ringing.hasVideo).toBe(true);
+    await client.answerCall(ringing.id);
+    expect(binding.answer).toHaveBeenCalledWith(8, true);
+  });
+
+  it('answers a video offer with audio only when asked to', async () => {
+    const { binding, client, emit, of } = await started();
+    emit(
+      'call',
+      report({
+        id: 8,
+        direction: 'inbound',
+        state: 'ringing',
+        videoOffered: true,
+      }),
+    );
+    const [ringing] = of('call:new');
+    await client.answerCall(ringing.id, false);
+    expect(binding.answer).toHaveBeenCalledWith(8, false);
+    // Answered without video, the call is not a video call any more.
+    emit(
+      'call',
+      report({
+        id: 8,
+        direction: 'inbound',
+        state: 'active',
+        videoOffered: true,
+      }),
+    );
+    expect(client.getCall(ringing.id)?.hasVideo).toBe(false);
+  });
+
+  it('follows the engine on whether there is video and our camera is going out', async () => {
+    const { client, emit } = await started();
+    const call = await client.placeCall('100', { video: true });
+    emit('call', report({ state: 'active', video: true, videoSending: true }));
+    expect(client.getCall(call.id)).toEqual(
+      expect.objectContaining({ hasVideo: true, videoEnabled: true }),
+    );
+    emit('call', report({ state: 'active', video: true, videoSending: false }));
+    expect(client.getCall(call.id)).toEqual(
+      expect.objectContaining({ hasVideo: true, videoEnabled: false }),
+    );
+    emit('call', report({ state: 'active', video: false }));
+    expect(client.getCall(call.id)?.hasVideo).toBe(false);
+  });
+
+  it('passes camera changes and an upgrade to the engine', async () => {
+    const { binding, client } = await started();
+    const call = await client.placeCall('100');
+    client.setVideoEnabled(call.id, false);
+    client.switchCamera(call.id);
+    await client.upgradeToVideo(call.id);
+    expect(binding.setVideoSending).toHaveBeenCalledWith(3, false);
+    expect(binding.switchCamera).toHaveBeenCalledWith(3);
+    expect(binding.addVideo).toHaveBeenCalledWith(3);
   });
 });

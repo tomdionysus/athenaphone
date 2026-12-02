@@ -39,16 +39,19 @@ export interface PjsipEngine {
   stop(): void;
   unregister(): void;
   close(): void;
-  placeCall(target: string): number;
-  answer(id: number): void;
+  placeCall(target: string, video?: boolean): number;
+  answer(id: number, video?: boolean): void;
   reject(id: number, statusCode?: number): void;
   hangup(id: number): void;
   hangupAll(): void;
   setHold(id: number, held: boolean): void;
   setMuted(id: number, muted: boolean): void;
   sendDtmf(id: number, digits: string, method?: PjsipDtmfMethod): void;
+  addVideo(id: number): void;
+  setVideoSending(id: number, sending: boolean): void;
+  switchCamera(id: number): void;
   call(id: number): PjsipCall | undefined;
-  mediaStats(id: number): PjsipMediaStats;
+  mediaStats(id: number, media?: 'audio' | 'video'): PjsipMediaStats;
   registration(): PjsipRegistration;
   setMessageTrace(on: boolean): void;
 }
@@ -62,7 +65,7 @@ export interface PjsipListener {
 
 type EngineConstructor = new (
   listener: PjsipListener,
-  options: { logLevel?: number; nullAudio?: boolean },
+  options: { logLevel?: number; nullAudio?: boolean; nullVideo?: boolean },
 ) => PjsipEngine;
 
 /** The Asterisk fixture (test/asterisk), as test:integration reaches it. */
@@ -119,7 +122,11 @@ export function recordingEngine(Engine: EngineConstructor) {
       onDtmf: d => dtmf.push(d),
       onMessage: m => messages.push(m),
     },
-    { logLevel: Number(process.env.ENGINE_TEST_LOG ?? 0), nullAudio: true },
+    {
+      logLevel: Number(process.env.ENGINE_TEST_LOG ?? 0),
+      nullAudio: true,
+      nullVideo: true,
+    },
   );
   return { engine, registrations, calls, dtmf, messages };
 }

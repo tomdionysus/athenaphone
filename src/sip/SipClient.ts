@@ -105,6 +105,9 @@ export class SipClient extends TypedEmitter<SipClientEvents> implements Engine {
     return [...this.sessions.values()].map(managed => managed.call);
   }
 
+  /** Video comes as react-native-webrtc streams. */
+  readonly drawsVideo = false;
+
   isConnected(): boolean {
     return this.ua?.isConnected() ?? false;
   }

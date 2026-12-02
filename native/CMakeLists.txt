@@ -4,8 +4,8 @@
 # Copyright (C) 2026 Tom Cully <mail@tomcully.com>
 # Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 #
-# The native SIP engine on PJSIP (TODO/pjsip-engine.md). PJSIP, OpenSSL and
-# Opus come from tools/build-pjsip.sh; point PJSIP_PREFIX at its output.
+# The native SIP engine on PJSIP (TODO/pjsip-engine.md). PJSIP, OpenSSL, Opus
+# and libvpx come from tools/build-pjsip.sh; point PJSIP_PREFIX at its output.
 # 3.22 is the Android SDK's CMake, which Gradle uses for android/engine.
 cmake_minimum_required(VERSION 3.22)
 project(athenaphone_engine VERSION 0.1.0 LANGUAGES C CXX)
@@ -44,9 +44,9 @@ option(ENGINE_BUILD_TESTING "Build engine_tests (GoogleTest)" OFF)
 option(ENGINE_BUILD_NODE "Build the engine for Node (engine.node), for the live test suites" OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-# PJSIP, built static: its private dependencies (OpenSSL, Opus) must be linked
-# too. The static flags carry them, the imported target does not, and OpenSSL
-# and Opus live in their own prefix beside PJSIP's (tools/build-pjsip.sh).
+# PJSIP, built static: its private dependencies (OpenSSL, Opus, libvpx) must be
+# linked too. The static flags carry them, the imported target does not, and
+# they live in their own prefix beside PJSIP's (tools/build-pjsip.sh).
 add_library(engine_pjsip INTERFACE)
 if(ANDROID)
   # Under Gradle there may be no pkg-config: name what it would have given.
@@ -65,12 +65,17 @@ else()
   target_link_libraries(engine_pjsip INTERFACE ${PJSIP_STATIC_LIBRARIES} Threads::Threads)
 endif()
 if(APPLE)
-  target_link_libraries(engine_pjsip INTERFACE "-framework AppKit" "-framework Foundation" "-framework Security" "-framework CoreAudio"
-                                               "-framework AudioToolbox")
+  # CMake splits pkg-config's "-framework X" pairs, so they are named here:
+  # audio, and the camera, Metal renderer and VideoToolbox of PJSIP's video.
+  target_link_libraries(
+    engine_pjsip
+    INTERFACE "-framework AppKit" "-framework Foundation" "-framework Security" "-framework CoreAudio" "-framework AudioToolbox"
+              "-framework AVFoundation" "-framework CoreGraphics" "-framework QuartzCore" "-framework CoreVideo" "-framework CoreMedia"
+              "-framework Metal" "-framework MetalKit" "-framework VideoToolbox")
 endif()
 
 # The engine core.
-add_library(engine engine/account.cpp engine/engine.cpp engine/websocket.cpp)
+add_library(engine engine/account.cpp engine/engine.cpp engine/null_video.cpp engine/websocket.cpp)
 target_include_directories(engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(engine PUBLIC engine_pjsip PRIVATE engine_warnings)
 
@@ -83,7 +88,8 @@ endif()
 
 # engine-probe: registers and places one call, for settling what PJSIP does
 # against a server before the engine depends on it.
-add_executable(engine-probe tools/engine_probe.cpp)
+add_executable(engine-probe tools/engine_probe.cpp engine/null_video.cpp)
+target_include_directories(engine-probe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(engine-probe PRIVATE engine_pjsip engine_warnings)
 
 if(ENGINE_BUILD_NODE)
@@ -104,7 +110,8 @@ if(ENGINE_BUILD_TESTING)
   find_package(GTest CONFIG REQUIRED)
   add_executable(engine_tests engine/test/account_test.cpp engine/test/registration_test.cpp engine/test/calls_test.cpp
                               engine/test/encryption_test.cpp engine/test/inbound_test.cpp
-                              engine/test/dtmf_test.cpp engine/test/stun_test.cpp engine/test/websocket_test.cpp)
+                              engine/test/dtmf_test.cpp engine/test/stun_test.cpp engine/test/video_test.cpp
+                              engine/test/websocket_test.cpp)
   target_compile_definitions(engine_tests PRIVATE ENGINE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}" ENGINE_PROBE_PATH="$<TARGET_FILE:engine-probe>")
   add_dependencies(engine_tests engine-probe)
   target_link_libraries(engine_tests PRIVATE engine GTest::gtest_main engine_warnings)

@@ -192,6 +192,11 @@ class CallControllerImpl {
     }
   }
 
+  /** Whether the engine draws video into PjsipVideoView, with no streams. */
+  drawsVideo(): boolean {
+    return engine.drawsVideo;
+  }
+
   setVideoEnabled(callId: string, enabled: boolean): void {
     engine.setVideoEnabled(callId, enabled);
   }

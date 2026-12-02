@@ -12,6 +12,7 @@
 // side hands them to JavaScript unchanged, which keeps this surface small.
 
 #include <android/log.h>
+#include <android/native_window_jni.h>
 #include <jni.h>
 #include <pj/os.h>
 #include <pthread.h>
@@ -144,7 +145,8 @@ std::string json_of(const CallStatus& c) {
       << name_of(c.state) << R"(","remote":")" << escaped(c.remote) << R"(","statusCode":)" << c.status_code << R"(,"reason":")" << escaped(c.reason)
       << R"(","localHold":)" << (c.local_hold ? "true" : "false") << R"(,"remoteHold":)" << (c.remote_hold ? "true" : "false") << R"(,"muted":)"
       << (c.muted ? "true" : "false") << R"(,"endedLocally":)" << (c.ended_locally ? "true" : "false") << R"(,"encrypted":)" << (c.encrypted ? "true" : "false")
-      << "}";
+      << R"(,"videoOffered":)" << (c.video_offered ? "true" : "false") << R"(,"video":)" << (c.video ? "true" : "false") << R"(,"videoSending":)"
+      << (c.video_sending ? "true" : "false") << "}";
   return out.str();
 }
 
@@ -292,9 +294,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_native
   with_engine(env, [&](Engine& engine) { engine.set_log_level(level); });
 }
 
-extern "C" JNIEXPORT jstring JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeMediaStats(JNIEnv* env, jobject, jint id) {
+extern "C" JNIEXPORT jstring JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeMediaStats(JNIEnv* env, jobject, jint id, jboolean video) {
   std::string json = with_engine(env, [&](Engine& engine) {
-    MediaStats s = engine.media_stats(id);
+    MediaStats s = engine.media_stats(id, video == JNI_TRUE ? Media::video : Media::audio);
     std::ostringstream out;
     out << R"({"packetsSent":)" << s.packets_sent << R"(,"packetsReceived":)" << s.packets_received << R"(,"packetsLost":)" << s.packets_lost
         << R"(,"jitterMs":)" << s.jitter_ms << R"(,"codec":")" << json_text(s.codec) << R"(","publishedAddress":")" << json_text(s.published_address)
@@ -350,13 +352,39 @@ extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_native
   with_engine(env, [](Engine& engine) { engine.unregister(); });
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_com_athenaphone_engine_PjsipEngine_nativePlaceCall(JNIEnv* env, jobject, jstring target) {
+extern "C" JNIEXPORT jint JNICALL Java_com_athenaphone_engine_PjsipEngine_nativePlaceCall(JNIEnv* env, jobject, jstring target, jboolean video) {
   std::string to = string_of(env, target);
-  return with_engine(env, [&](Engine& engine) { return static_cast<jint>(engine.place_call(to)); });
+  return with_engine(env, [&](Engine& engine) { return static_cast<jint>(engine.place_call(to, video == JNI_TRUE)); });
 }
 
-extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeAnswer(JNIEnv* env, jobject, jint id) {
-  with_engine(env, [&](Engine& engine) { engine.answer(id); });
+extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeAnswer(JNIEnv* env, jobject, jint id, jboolean video) {
+  with_engine(env, [&](Engine& engine) { engine.answer(id, video == JNI_TRUE); });
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeAddVideo(JNIEnv* env, jobject, jint id) {
+  with_engine(env, [&](Engine& engine) { engine.add_video(id); });
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeSetVideoSending(JNIEnv* env, jobject, jint id, jboolean sending) {
+  with_engine(env, [&](Engine& engine) { engine.set_video_sending(id, sending == JNI_TRUE); });
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeSwitchCamera(JNIEnv* env, jobject, jint id) {
+  with_engine(env, [&](Engine& engine) { engine.switch_camera(id); });
+}
+
+// A Surface's window to the engine, which keeps its own reference; null
+// takes it away, as must happen before the surface is destroyed.
+extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeSetVideoWindow(JNIEnv* env, jobject, jboolean preview, jobject surface) {
+  ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+  with_engine(env, [&](Engine& engine) {
+    if (preview == JNI_TRUE) {
+      engine.set_preview_window(window);
+    } else {
+      engine.set_remote_window(window);
+    }
+  });
+  if (window) ANativeWindow_release(window);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_athenaphone_engine_PjsipEngine_nativeReject(JNIEnv* env, jobject, jint id, jint status_code) {

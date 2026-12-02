@@ -28,6 +28,9 @@ function native() {
     unregister: done(),
     placeCall: jest.fn().mockResolvedValue(7),
     answer: done(),
+    addVideo: done(),
+    setVideoSending: done(),
+    switchCamera: done(),
     reject: done(),
     hangup: done(),
     hangupAll: done(),
@@ -71,6 +74,9 @@ const call: PjsipCall = {
   muted: false,
   endedLocally: false,
   encrypted: true,
+  videoOffered: false,
+  video: false,
+  videoSending: false,
 };
 
 describe('PjsipEngine on Android', () => {
@@ -106,7 +112,7 @@ describe('PjsipEngine on Android', () => {
     expect(module.setMessageTrace).toHaveBeenCalledWith(true);
     expect(module.stop).toHaveBeenCalled();
     expect(module.unregister).toHaveBeenCalled();
-    expect(module.answer).toHaveBeenCalledWith(7);
+    expect(module.answer).toHaveBeenCalledWith(7, false);
     expect(module.hangup).toHaveBeenCalledWith(7);
     expect(module.hangupAll).toHaveBeenCalled();
     expect(module.setHold).toHaveBeenCalledWith(7, true);
@@ -116,7 +122,21 @@ describe('PjsipEngine on Android', () => {
   it('returns the id of a placed call', async () => {
     const { engine, module } = load('android');
     await expect(engine.placeCall('100')).resolves.toBe(7);
-    expect(module.placeCall).toHaveBeenCalledWith('100');
+    expect(module.placeCall).toHaveBeenCalledWith('100', false);
+    await engine.placeCall('100', true);
+    expect(module.placeCall).toHaveBeenLastCalledWith('100', true);
+  });
+
+  it('passes video requests through', async () => {
+    const { engine, module } = load('android');
+    await expect(engine.answer(7, true)).resolves.toBeUndefined();
+    expect(module.answer).toHaveBeenLastCalledWith(7, true);
+    await expect(engine.addVideo(7)).resolves.toBeUndefined();
+    expect(module.addVideo).toHaveBeenCalledWith(7);
+    await expect(engine.setVideoSending(7, false)).resolves.toBeUndefined();
+    expect(module.setVideoSending).toHaveBeenCalledWith(7, false);
+    await expect(engine.switchCamera(7)).resolves.toBeUndefined();
+    expect(module.switchCamera).toHaveBeenCalledWith(7);
   });
 
   it('declines with 486 Busy Here unless given a code (RFC 3261 21.4.24)', async () => {
@@ -154,7 +174,10 @@ describe('PjsipEngine on Android', () => {
     };
     module.mediaStats.mockResolvedValueOnce(JSON.stringify(stats));
     await expect(engine.mediaStats(7)).resolves.toEqual(stats);
-    expect(module.mediaStats).toHaveBeenCalledWith(7);
+    expect(module.mediaStats).toHaveBeenCalledWith(7, false);
+    module.mediaStats.mockResolvedValueOnce(JSON.stringify(stats));
+    await engine.mediaStats(7, 'video');
+    expect(module.mediaStats).toHaveBeenLastCalledWith(7, true);
     await expect(engine.mediaStats(8)).resolves.toMatchObject({
       packetsSent: 0,
       packetsReceived: 0,

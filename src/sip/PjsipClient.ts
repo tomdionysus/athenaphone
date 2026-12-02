@@ -12,8 +12,9 @@
  *
  * It reaches the engine through a `PjsipBinding`, so it knows nothing of the
  * platform: the app gives it Android's module (src/services/PjsipEngine.ts).
- * Video and transfer are not in the engine yet; asked for, they report an
- * error instead of doing half of it.
+ * Transfer is not in the engine yet; asked for, it reports an error instead
+ * of doing half of it. Video is drawn by the engine into the app's
+ * PjsipVideoView, so this engine has no media streams to hand out.
  */
 
 import type {
@@ -56,8 +57,11 @@ export interface PjsipBinding {
   ): Promise<void>;
   stop(): Promise<void>;
   unregister(): Promise<void>;
-  placeCall(target: string): Promise<number>;
-  answer(id: number): Promise<void>;
+  placeCall(target: string, video: boolean): Promise<number>;
+  answer(id: number, video: boolean): Promise<void>;
+  addVideo(id: number): Promise<void>;
+  setVideoSending(id: number, sending: boolean): Promise<void>;
+  switchCamera(id: number): Promise<void>;
   reject(id: number, statusCode: number): Promise<void>;
   hangup(id: number): Promise<void>;
   hangupAll(): Promise<void>;
@@ -127,6 +131,8 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
   get calls(): Call[] {
     return [...this.live.values()].map(entry => entry.call);
   }
+
+  readonly drawsVideo = true;
 
   isConnected(): boolean {
     return this.registration.state === 'registered';
@@ -200,20 +206,18 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
     if (!account) {
       throw new Error('No SIP account is active');
     }
-    if (options.video) {
-      this.emit('error', { message: `Video ${NOT_YET}; calling with audio` });
-    }
+    const video = options.video === true;
     const uri = toSipUri(target, account.domain);
-    const engineId = await this.binding.placeCall(uri);
+    const engineId = await this.binding.placeCall(uri, video);
     const call: Call = {
       id: uuidv4(),
       accountId: account.id,
       direction: 'outbound',
       state: 'connecting',
       remoteUri: bareUri(uri),
-      hasVideo: false,
+      hasVideo: video,
       muted: false,
-      videoEnabled: false,
+      videoEnabled: video,
       speakerOn: false,
       createdAt: Date.now(),
     };
@@ -225,10 +229,11 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
     return this.live.get(call.id)?.call ?? call;
   }
 
-  async answerCall(callId: string): Promise<void> {
+  async answerCall(callId: string, withVideo?: boolean): Promise<void> {
     const entry = this.require(callId);
+    const video = withVideo ?? entry.call.hasVideo;
     this.patch(callId, { state: 'answering' });
-    await this.binding.answer(entry.engineId);
+    await this.binding.answer(entry.engineId, video);
   }
 
   rejectCall(callId: string, statusCode: 486 | 603 = 486): void {
@@ -257,12 +262,19 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
     this.run(this.binding.setMuted(this.require(callId).engineId, muted));
   }
 
-  setVideoEnabled(): void {}
+  setVideoEnabled(callId: string, enabled: boolean): void {
+    this.run(
+      this.binding.setVideoSending(this.require(callId).engineId, enabled),
+    );
+  }
 
-  switchCamera(): void {}
+  switchCamera(callId: string): void {
+    this.run(this.binding.switchCamera(this.require(callId).engineId));
+  }
 
-  async upgradeToVideo(): Promise<void> {
-    throw new Error(`Video ${NOT_YET}`);
+  /** Offers video on the call; the engine's reports say once it is up. */
+  async upgradeToVideo(callId: string): Promise<void> {
+    await this.binding.addVideo(this.require(callId).engineId);
   }
 
   sendDtmf(callId: string, tones: string): void {
@@ -404,7 +416,7 @@ export class PjsipClient extends TypedEmitter<EngineEvents> implements Engine {
       state: 'ringing',
       remoteUri: party.uri,
       remoteDisplayName: party.displayName,
-      hasVideo: false,
+      hasVideo: reported.videoOffered,
       muted: false,
       videoEnabled: false,
       speakerOn: false,

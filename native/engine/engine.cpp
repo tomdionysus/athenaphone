@@ -9,11 +9,18 @@
 
 #include <pjmedia/transport_srtp.h>
 
+#ifdef __ANDROID__
+#include <android/native_window.h>
+#endif
+
+#include "engine/null_video.h"
 #include "engine/websocket.h"
 
+#include <algorithm>
 #include <atomic>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 
 namespace athenaphone::engine {
 namespace {
@@ -93,9 +100,100 @@ bool keys_pending(int pjsua_id) {
   return srtp && !srtp->active && srtp->use != PJMEDIA_SRTP_DISABLED && srtp->peer_use != PJMEDIA_SRTP_DISABLED;
 }
 
-pj::CallOpParam audio_only(bool defaults = true) {
-  pj::CallOpParam param(defaults);
-  param.opt.videoCount = 0;
+// Whether `offer` leaves out a=rtcp-mux on a stream the call runs over ICE
+// with RTCP multiplexed, that is on one component.
+bool drops_rtcp_mux(int pjsua_id, const pjmedia_sdp_session* offer) {
+  if (!offer) return false;
+  for (unsigned i = 0; i < offer->media_count; ++i) {
+    const pjmedia_sdp_media* media = offer->media[i];
+    if (media->desc.port == 0 || pjmedia_sdp_media_find_attr2(media, "rtcp-mux", nullptr)) continue;
+    pjmedia_transport_info info;
+    pjmedia_transport_info_init(&info);
+    if (pjsua_call_get_med_transport_info(pjsua_id, i, &info) != PJ_SUCCESS) continue;
+    auto* ice = static_cast<pjmedia_ice_transport_info*>(pjmedia_transport_info_get_spc_info(&info, PJMEDIA_TRANSPORT_TYPE_ICE));
+    if (ice && ice->comp_cnt == 1) return true;
+  }
+  return false;
+}
+
+// Video windows are the platform's: on Android an ANativeWindow, whose
+// reference PJSIP's renderer keeps when handed one and releases itself.
+void* retain_window(void* window) {
+#ifdef __ANDROID__
+  if (window) ANativeWindow_acquire(static_cast<ANativeWindow*>(window));
+#endif
+  return window;
+}
+
+void release_window([[maybe_unused]] void* window) {
+#ifdef __ANDROID__
+  if (window) ANativeWindow_release(static_cast<ANativeWindow*>(window));
+#endif
+}
+
+pjmedia_vid_dev_hwnd window_handle(void* window) {
+  pjmedia_vid_dev_hwnd handle{};
+#ifdef __ANDROID__
+  handle.type = PJMEDIA_VID_DEV_HWND_TYPE_ANDROID;
+#else
+  handle.type = PJMEDIA_VID_DEV_HWND_TYPE_NONE;
+#endif
+  handle.info.window = window;
+  return handle;
+}
+
+// Shows `window` in PJSIP's video window `wid`, unless it already does, the
+// renderer handed a reference of its own. Null takes the window away.
+void hand_window(pjsua_vid_win_id wid, void* window) {
+  pjsua_vid_win_info info;
+  if (pjsua_vid_win_get_info(wid, &info) != PJ_SUCCESS) return;
+  if (info.hwnd.info.window == window) return;
+  pjmedia_vid_dev_hwnd handle = window_handle(retain_window(window));
+  if (pjsua_vid_win_set_win(wid, &handle) != PJ_SUCCESS) release_window(window);
+}
+
+// Our camera, `device`, shown in `window` through `renderer`, or its preview
+// stopped. The call creates the camera's preview window, hidden, when it
+// starts sending.
+void show_preview(pjmedia_vid_dev_index device, pjmedia_vid_dev_index renderer, void* window) {
+  if (device == PJMEDIA_VID_INVALID_DEV) return;
+  pjsua_vid_win_id wid = pjsua_vid_preview_get_win(device);
+  if (!window) {
+    if (wid == PJSUA_INVALID_ID) return;
+    hand_window(wid, nullptr);
+    pjsua_vid_preview_stop(device);
+    return;
+  }
+  pjsua_vid_preview_param param;
+  pjsua_vid_preview_param_default(&param);
+  param.show = PJ_TRUE;
+  param.rend_id = renderer;
+  if (wid != PJSUA_INVALID_ID) {
+    hand_window(wid, window);
+    pjsua_vid_preview_start(device, &param);
+    return;
+  }
+  param.wnd = window_handle(retain_window(window));
+  if (pjsua_vid_preview_start(device, &param) != PJ_SUCCESS) release_window(window);
+}
+
+// Whether an SDP offer, in the whole message carrying it, has a video stream
+// it means: one with a port other than 0 (RFC 3264 5.1).
+bool offers_video(const std::string& message) {
+  for (std::size_t at = message.find("m=video "); at != std::string::npos; at = message.find("m=video ", at + 1)) {
+    if (at != 0 && message[at - 1] != '\n') continue;
+    if (message.compare(at + 8, 2, "0 ") != 0) return true;
+  }
+  return false;
+}
+
+// A call's media: one audio stream, and one video stream when the call has
+// video. Every offer and answer names it, since PJSIP's default settings
+// offer video to every call and a text stream besides.
+pj::CallOpParam media_param(bool video) {
+  pj::CallOpParam param(true);
+  param.opt.audioCount = 1;
+  param.opt.videoCount = video ? 1 : 0;
   param.opt.textCount = 0;
   return param;
 }
@@ -248,6 +346,7 @@ class Engine::SipCall : public pj::Call {
       case PJSIP_INV_STATE_DISCONNECTED:
         state.state = CallStatus::State::ended;
         state.local_hold = state.remote_hold = false;
+        state.video = state.video_sending = false;
         break;
       default:
         break;
@@ -258,7 +357,7 @@ class Engine::SipCall : public pj::Call {
       // A refused encrypted offer, under the preferred policy: the same call
       // goes again in plain RTP and the app never sees this attempt end.
       if (_may_retry_plain && info.lastStatusCode == PJSIP_SC_NOT_ACCEPTABLE_HERE && !snapshot().ended_locally &&
-          _engine.schedule_retry_in_plain(state.id, _target)) {
+          _engine.schedule_retry_in_plain(state.id, _target, video())) {
         _engine.forget(state.id);  // unreported: the retry carries the call on
         return;
       }
@@ -271,6 +370,18 @@ class Engine::SipCall : public pj::Call {
       return;
     }
     update(state);
+  }
+
+  // A new offer may turn RTP/RTCP multiplexing off on a stream that agreed to
+  // it (RFC 5761 section 5.1.1). PJSIP has by then cut that stream's ICE
+  // transport down to one component, and answering asserts in
+  // pj_ice_strans_get_def_cand. The offer is refused with 488 instead, which
+  // leaves the call's session as it was (RFC 3261 section 14.2).
+  void onCallRxOffer(pj::OnCallRxOfferParam& prm) override {
+    if (drops_rtcp_mux(getId(), static_cast<const pjmedia_sdp_session*>(prm.offer.pjSdpSession))) {
+      PJ_LOG(3, ("engine", "Call %d: refusing a new offer that turns RTCP multiplexing off", getId()));
+      prm.statusCode = PJSIP_SC_NOT_ACCEPTABLE_HERE;
+    }
   }
 
   void onDtmfDigit(pj::OnDtmfDigitParam& prm) override {
@@ -294,14 +405,79 @@ class Engine::SipCall : public pj::Call {
     pj::CallInfo info = getInfo();
     CallStatus state = snapshot();
     state.local_hold = state.remote_hold = false;
+    state.video = state.video_sending = false;
+    bool sending;
+    {
+      std::lock_guard lock(_mutex);
+      sending = _video_sending;
+    }
     for (const pj::CallMediaInfo& media : info.media) {
+      if (media.type == PJMEDIA_TYPE_VIDEO) {
+        // Held video is still the call's video; it is the audio that says
+        // whether the call is held.
+        if (media.status == PJSUA_CALL_MEDIA_NONE || media.status == PJSUA_CALL_MEDIA_ERROR) continue;
+        state.video = true;
+        state.video_sending = sending && media.status == PJSUA_CALL_MEDIA_ACTIVE && (media.dir & PJMEDIA_DIR_ENCODING);
+        continue;
+      }
       if (media.type != PJMEDIA_TYPE_AUDIO) continue;
       state.local_hold = media.status == PJSUA_CALL_MEDIA_LOCAL_HOLD;
       state.remote_hold = media.status == PJSUA_CALL_MEDIA_REMOTE_HOLD;
       if (media.status == PJSUA_CALL_MEDIA_ACTIVE) connect_audio(static_cast<int>(media.index), state.muted);
     }
+    if (state.video) {
+      std::lock_guard lock(_mutex);
+      _video = true;
+    }
     state.encrypted = media_encrypted(info.id);
     update(state);
+    if (state.video) _engine.show_video(info.id);
+  }
+
+  // Whether the call carries video, as offers and answers should say.
+  bool video() const {
+    std::lock_guard lock(_mutex);
+    return _video;
+  }
+
+  void set_video(bool video) {
+    std::lock_guard lock(_mutex);
+    _video = video;
+  }
+
+  void set_video_offered(bool offered) {
+    std::lock_guard lock(_mutex);
+    _state.video_offered = offered;
+  }
+
+  // Our camera on the call's video, or not; the far end is not told.
+  void set_video_sending(bool sending) {
+    {
+      std::lock_guard lock(_mutex);
+      _video_sending = sending;
+    }
+    pj::CallVidSetStreamParam param;
+    vidSetStream(sending ? PJSUA_CALL_VID_STRM_START_TRANSMIT : PJSUA_CALL_VID_STRM_STOP_TRANSMIT, param);
+    CallStatus state = snapshot();
+    state.video_sending = sending && state.video;
+    update(state);
+  }
+
+  void switch_camera(int device) {
+    pj::CallVidSetStreamParam param;
+    param.capDev = device;
+    vidSetStream(PJSUA_CALL_VID_STRM_CHANGE_CAP_DEV, param);
+  }
+
+  // Video offered on a call without it, when nothing is in the way, as a hold
+  // is.
+  void request_video() {
+    {
+      std::lock_guard lock(_mutex);
+      if (_video) return;
+      _wanted_video = true;
+    }
+    schedule_hold();
   }
 
   // Joins the call's audio to the sound device: what we hear always, what we
@@ -346,26 +522,51 @@ class Engine::SipCall : public pj::Call {
     schedule_hold();
   }
 
-  // On PJSIP's timer: the hold asked for, if any, unless something is in the
-  // way; whatever is in the way schedules this again when it is done.
-  void apply_wanted_hold() {
+  // On PJSIP's timer: the hold asked for, then the video, if any, unless
+  // something is in the way; whatever is in the way schedules this again
+  // when it is done. One offer at a time: the next waits for its answer.
+  void apply_wanted() {
     if (getId() == PJSUA_INVALID_ID) return;
     if (keys_pending(getId())) {
       watch_keys();
       if (keys_pending(getId())) return;  // the keys will say when
     }
     std::optional<bool> held;
+    bool add_video = false;
     {
       std::lock_guard lock(_mutex);
       if (!_offers_out.empty()) return;  // its answer will say when
       held.swap(_wanted_hold);
+      if (!held && _wanted_video) {
+        add_video = true;
+        _wanted_video = false;
+        _video = true;
+      }
     }
-    if (!held) return;
     try {
-      apply_hold(*held);
+      if (held) {
+        apply_hold(*held);
+      } else if (add_video) {
+        pj::CallVidSetStreamParam param;
+        vidSetStream(PJSUA_CALL_VID_STRM_ADD, param);
+      }
     } catch (const pj::Error& error) {
-      PJ_LOG(2, ("engine", "call %d: hold or resume not sent: %s", _state.id, error.info().c_str()));
+      PJ_LOG(2, ("engine", "call %d: offer not sent: %s", _state.id, error.info().c_str()));
+      if (add_video) set_video(false);
     }
+    bool more;
+    {
+      std::lock_guard lock(_mutex);
+      more = _wanted_hold.has_value() || _wanted_video;
+    }
+    // Nothing went out (a hold already in place, say), so no answer will
+    // bring the rest.
+    if (more && !offer_out()) schedule_hold();
+  }
+
+  bool offer_out() const {
+    std::lock_guard lock(_mutex);
+    return !_offers_out.empty();
   }
 
   // Our INVITE and UPDATE transactions carry offers; while one is unanswered
@@ -380,7 +581,7 @@ class Engine::SipCall : public pj::Call {
       if (tsx.state < PJSIP_TSX_STATE_COMPLETED) {
         _offers_out.insert(tsx.pjTransaction);
       } else if (_offers_out.erase(tsx.pjTransaction)) {
-        freed = _offers_out.empty() && _wanted_hold.has_value();
+        freed = _offers_out.empty() && (_wanted_hold.has_value() || _wanted_video);
       }
     }
     if (freed) schedule_hold();
@@ -411,7 +612,7 @@ class Engine::SipCall : public pj::Call {
     if (held) {
       setHold(pj::CallOpParam(true));
     } else {
-      pj::CallOpParam param = audio_only();
+      pj::CallOpParam param = media_param(video());
       param.opt.flag = PJSUA_CALL_UNHOLD;
       reinvite(param);
     }
@@ -458,7 +659,7 @@ class Engine::SipCall : public pj::Call {
     ready->engine->keys_ready(ready->id);
   }
 
-  // apply_wanted_hold() on PJSIP's timer thread, for this call by its id:
+  // apply_wanted() on PJSIP's timer thread, for this call by its id:
   // the call may be gone by then.
   void schedule_hold() {
     auto* ready = new KeysReady{&_engine, snapshot().id};
@@ -481,6 +682,9 @@ class Engine::SipCall : public pj::Call {
   mutable std::mutex _mutex;
   CallStatus _state;
   std::optional<bool> _wanted_hold;
+  bool _wanted_video = false;  // video to be offered, once nothing is in the way
+  bool _video = false;          // the call has video, or is being given it
+  bool _video_sending = true;   // our camera goes out whenever there is video
   std::set<void*> _offers_out;  // our INVITE and UPDATE transactions not yet answered
   pjmedia_transport* _transport = nullptr;  // the audio stream's, from onStreamCreated
   pjmedia_transport* _watched = nullptr;
@@ -508,6 +712,7 @@ Engine::Engine(Listener& listener, EngineOptions options) : _listener(listener),
       throw std::runtime_error("PJSIP refused the message trace");
     }
     if (options.null_audio) _endpoint->audDevManager().setNullDev();
+    choose_video_devices(options.null_video);
     set_codec_order(*_endpoint);
   } catch (const pj::Error& error) {
     throw std::runtime_error("PJSIP did not start: " + error.info());
@@ -523,12 +728,22 @@ Engine::~Engine() {
   stop();
   if (trace_module.id != -1) pjsip_endpt_unregister_module(pjsua_get_pjsip_endpt(), &trace_module);
   _endpoint->libDestroy();
+  release_window(_remote_window);
+  release_window(_preview_window);
   // The sink may hold what its owner frees next.
   log_sink() = nullptr;
 }
 
 void Engine::start(const AccountSettings& settings, const std::string& password, const std::string& ca_pem) {
   pj::AccountConfig config = account_config(settings, password);
+  // A call with video shows what arrives and sends the camera from the start.
+  auto video_devices = [this](pj::AccountConfig& account) {
+    account.videoConfig.autoShowIncoming = true;
+    account.videoConfig.autoTransmitOutgoing = true;
+    account.videoConfig.defaultCaptureDevice = _capture_device;
+    account.videoConfig.defaultRenderDevice = _render_device;
+  };
+  video_devices(config);
   stop();
   try {
     if (settings.transport == Transport::ws || settings.transport == Transport::wss) {
@@ -571,6 +786,7 @@ void Engine::start(const AccountSettings& settings, const std::string& password,
     if (settings.media_encryption == MediaEncryption::preferred) {
       pj::AccountConfig plain = plain_media_config(settings, password);
       plain.sipConfig.transportId = _transport_id;
+      video_devices(plain);
       _plain_account = std::make_unique<Account>(*this, generation);
       _plain_account->create(plain);
     }
@@ -664,11 +880,11 @@ struct RetryTimer {
 };
 }  // namespace
 
-bool Engine::schedule_retry_in_plain(int id, const std::string& target) {
+bool Engine::schedule_retry_in_plain(int id, const std::string& target, bool video) {
   if (!_plain_account) return false;
   {
     std::lock_guard lock(_mutex);
-    _pending_retries[id] = target;
+    _pending_retries[id] = {target, video};
   }
   auto* timer = new RetryTimer{this, id};
   if (pjsua_schedule_timer2(&Engine::on_retry_timer, timer, 0) != PJ_SUCCESS) {
@@ -687,18 +903,20 @@ void Engine::on_retry_timer(void* data) {
 
 void Engine::retry_in_plain(int id) {
   std::string target;
+  bool video;
   {
     std::lock_guard lock(_mutex);
     auto found = _pending_retries.find(id);
     if (found == _pending_retries.end()) return;  // hung up meanwhile
-    target = found->second;
+    std::tie(target, video) = found->second;
     _pending_retries.erase(found);
   }
   if (!_plain_account) return;
   auto retry = std::make_shared<SipCall>(*this, *_plain_account, id, CallStatus::Direction::outbound, PJSUA_INVALID_ID, target);
+  retry->set_video(video);
   adopt(id, retry);
   try {
-    pj::CallOpParam param = audio_only();
+    pj::CallOpParam param = media_param(video);
     retry->makeCall(target, param);
   } catch (const pj::Error&) {
     forget(id);
@@ -718,6 +936,8 @@ void Engine::Account::onIncomingCall(pj::OnIncomingCallParam& prm) {
     id = _engine._next_id++;
   }
   auto call = std::make_shared<SipCall>(_engine, *this, id, CallStatus::Direction::inbound, prm.callId);
+  // pjsua has not counted the offer's streams yet: read them from the INVITE.
+  call->set_video_offered(offers_video(prm.rdata.wholeMsg));
   _engine.adopt(id, call);
   // Ring at once: answer 180 so the caller hears ringing while the app
   // decides.
@@ -726,7 +946,7 @@ void Engine::Account::onIncomingCall(pj::OnIncomingCallParam& prm) {
   call->answer(ringing);
 }
 
-int Engine::place_call(const std::string& target) {
+int Engine::place_call(const std::string& target, bool video) {
   if (!_account) throw std::logic_error("no account is running");
   std::string uri = target.rfind("sip:", 0) == 0 || target.rfind("sips:", 0) == 0 ? target : "sip:" + target + "@" + _domain;
   int id;
@@ -735,11 +955,12 @@ int Engine::place_call(const std::string& target) {
     id = _next_id++;
   }
   auto call = std::make_shared<SipCall>(*this, *_account, id, CallStatus::Direction::outbound, PJSUA_INVALID_ID, uri, _plain_account != nullptr);
+  call->set_video(video);
   // Adopted before the INVITE goes, under the engine's own id, so a callback
   // finds it from the first.
   adopt(id, call);
   try {
-    pj::CallOpParam param = audio_only();
+    pj::CallOpParam param = media_param(video);
     call->makeCall(uri, param);
   } catch (const pj::Error& error) {
     forget(id);
@@ -748,10 +969,12 @@ int Engine::place_call(const std::string& target) {
   return id;
 }
 
-void Engine::answer(int id) {
+void Engine::answer(int id, bool video) {
   auto call = find(id);
   if (!call) return;
-  pj::CallOpParam param = audio_only();
+  video = video && call->snapshot().video_offered;
+  call->set_video(video);
+  pj::CallOpParam param = media_param(video);
   param.statusCode = PJSIP_SC_OK;
   call->answer(param);
 }
@@ -821,7 +1044,119 @@ void Engine::send_dtmf(int id, const std::string& digits, DtmfMethod method) {
 }
 
 void Engine::keys_ready(int id) {
-  if (auto call = find(id)) call->apply_wanted_hold();
+  if (auto call = find(id)) call->apply_wanted();
+}
+
+void Engine::add_video(int id) {
+  if (auto call = find(id)) call->request_video();
+}
+
+void Engine::set_video_sending(int id, bool sending) {
+  auto call = find(id);
+  if (!call || !call->snapshot().video) return;
+  try {
+    call->set_video_sending(sending);
+  } catch (const pj::Error& error) {
+    throw std::runtime_error("PJSIP could not change the video: " + error.info());
+  }
+}
+
+void Engine::switch_camera(int id) {
+  auto call = find(id);
+  if (!call || !call->snapshot().video) return;
+  // The capture devices in PJSIP's order; the call's current one from its
+  // video stream.
+  std::vector<int> cameras;
+  try {
+    for (const pj::VideoDevInfo& device : _endpoint->vidDevManager().enumDev2()) {
+      if (device.dir & PJMEDIA_DIR_CAPTURE) cameras.push_back(device.id);
+    }
+    if (cameras.size() < 2) return;
+    int current = PJMEDIA_VID_DEFAULT_CAPTURE_DEV;
+    for (const pj::CallMediaInfo& media : call->getInfo().media) {
+      if (media.type == PJMEDIA_TYPE_VIDEO && media.status == PJSUA_CALL_MEDIA_ACTIVE) current = media.videoCapDev;
+    }
+    auto at = std::find(cameras.begin(), cameras.end(), current);
+    int next = at == cameras.end() || at + 1 == cameras.end() ? cameras.front() : *(at + 1);
+    call->switch_camera(next);
+    std::lock_guard lock(_mutex);
+    _camera = next;
+  } catch (const pj::Error& error) {
+    throw std::runtime_error("PJSIP could not switch the camera: " + error.info());
+  }
+}
+
+void Engine::set_remote_window(void* window) {
+  void* old;
+  {
+    std::lock_guard lock(_mutex);
+    old = _remote_window;
+    _remote_window = retain_window(window);
+  }
+  show_video_everywhere();
+  release_window(old);
+}
+
+void Engine::set_preview_window(void* window) {
+  void* old;
+  {
+    std::lock_guard lock(_mutex);
+    old = _preview_window;
+    _preview_window = retain_window(window);
+  }
+  show_video_everywhere();
+  release_window(old);
+}
+
+void Engine::show_video_everywhere() {
+  std::vector<std::shared_ptr<SipCall>> calls;
+  {
+    std::lock_guard lock(_mutex);
+    for (const auto& [id, call] : _calls) calls.push_back(call);
+  }
+  for (const auto& call : calls) {
+    if (call->snapshot().video && call->getId() != PJSUA_INVALID_ID) show_video(call->getId());
+  }
+}
+
+void Engine::show_video(int pjsua_id) {
+  void* remote;
+  void* preview;
+  {
+    std::lock_guard lock(_mutex);
+    remote = _remote_window;
+    preview = _preview_window;
+  }
+  pjsua_call_info info;
+  if (pjsua_call_get_info(pjsua_id, &info) != PJ_SUCCESS) return;
+  for (unsigned i = 0; i < info.media_cnt; ++i) {
+    const pjsua_call_media_info& media = info.media[i];
+    if (media.type != PJMEDIA_TYPE_VIDEO || media.status != PJSUA_CALL_MEDIA_ACTIVE) continue;
+    if (media.stream.vid.win_in != PJSUA_INVALID_ID) hand_window(media.stream.vid.win_in, remote);
+    // A stream not sending names no camera; the preview stays on the one the
+    // call last sent from.
+    pjmedia_vid_dev_index camera = media.stream.vid.cap_dev;
+    pjmedia_vid_dev_index renderer;
+    {
+      std::lock_guard lock(_mutex);
+      renderer = _render_device;
+      if (camera != PJMEDIA_VID_INVALID_DEV) {
+        _camera = camera;
+      } else {
+        camera = _camera != PJMEDIA_VID_INVALID_DEV ? _camera : _capture_device;
+      }
+    }
+    show_preview(camera, renderer, preview);
+  }
+}
+
+void Engine::choose_video_devices(bool null_video) {
+  if (!null_video) return;
+  if (!null_video::register_renderer()) throw std::runtime_error("PJSIP refused the null video renderer");
+  for (const pj::VideoDevInfo& device : _endpoint->vidDevManager().enumDev2()) {
+    if (device.driver == "Colorbar" && device.name == "Colorbar generator") _capture_device = device.id;
+    if (device.driver == null_video::driver) _render_device = device.id;
+  }
 }
 
 void Engine::set_muted(int id, bool muted) {
@@ -834,21 +1169,31 @@ std::optional<CallStatus> Engine::call(int id) const {
   return call->status();
 }
 
-MediaStats Engine::media_stats(int id) const {
+MediaStats Engine::media_stats(int id, Media media) const {
   auto call = find(id);
   MediaStats stats;
   if (!call || call->snapshot().state == CallStatus::State::ended) return stats;
   try {
-    pj::StreamStat stat = call->getStreamStat(0);
+    // The call's first stream of that kind.
+    const pjmedia_type type = media == Media::video ? PJMEDIA_TYPE_VIDEO : PJMEDIA_TYPE_AUDIO;
+    int index = -1;
+    for (const pj::CallMediaInfo& info : call->getInfo().media) {
+      if (info.type == type && info.status != PJSUA_CALL_MEDIA_NONE) {
+        index = static_cast<int>(info.index);
+        break;
+      }
+    }
+    if (index < 0) return stats;
+    pj::StreamStat stat = call->getStreamStat(static_cast<unsigned>(index));
     stats.packets_sent = stat.rtcp.txStat.pkt;
     stats.packets_received = stat.rtcp.rxStat.pkt;
     stats.packets_lost = stat.rtcp.rxStat.loss;
     stats.jitter_ms = stat.rtcp.rxStat.jitterUsec.last / 1000.0;
-    pj::StreamInfo info = call->getStreamInfo(0);
+    pj::StreamInfo info = call->getStreamInfo(static_cast<unsigned>(index));
     stats.codec = info.codecName + "/" + std::to_string(info.codecClockRate);
     pjmedia_transport_info transport;
     pjmedia_transport_info_init(&transport);
-    if (pjsua_call_get_med_transport_info(call->getId(), 0, &transport) == PJ_SUCCESS) {
+    if (pjsua_call_get_med_transport_info(call->getId(), static_cast<unsigned>(index), &transport) == PJ_SUCCESS) {
       char address[PJ_INET6_ADDRSTRLEN + 10];
       stats.published_address = pj_sockaddr_print(&transport.sock_info.rtp_addr_name, address, sizeof(address), 3);
     }

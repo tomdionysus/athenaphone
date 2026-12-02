@@ -26,7 +26,7 @@ class PjsipEngine(private val sink: (event: String, json: String) -> Unit) {
   external fun nativeDestroy()
   external fun nativeSetLogLevel(level: Int)
   external fun nativeSetMessageTrace(on: Boolean)
-  external fun nativeMediaStats(id: Int): String?
+  external fun nativeMediaStats(id: Int, video: Boolean): String?
   external fun nativeStart(
     username: String,
     domain: String,
@@ -46,8 +46,14 @@ class PjsipEngine(private val sink: (event: String, json: String) -> Unit) {
   )
   external fun nativeStop()
   external fun nativeUnregister()
-  external fun nativePlaceCall(target: String): Int
-  external fun nativeAnswer(id: Int)
+  external fun nativePlaceCall(target: String, video: Boolean): Int
+  external fun nativeAnswer(id: Int, video: Boolean)
+  external fun nativeAddVideo(id: Int)
+  external fun nativeSetVideoSending(id: Int, sending: Boolean)
+  external fun nativeSwitchCamera(id: Int)
+
+  /** The far end's video, or our preview, into [surface]; null before it goes. */
+  external fun nativeSetVideoWindow(preview: Boolean, surface: android.view.Surface?)
   external fun nativeReject(id: Int, statusCode: Int)
   external fun nativeHangup(id: Int)
   external fun nativeHangupAll()
