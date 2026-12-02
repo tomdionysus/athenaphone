@@ -773,7 +773,15 @@ void Engine::start(const AccountSettings& settings, const std::string& password,
         transport.tlsConfig.verifyServer = true;
       }
       _transport_id = _endpoint->transportCreate(transport_type(settings.transport), transport);
-      config.sipConfig.transportId = _transport_id;
+      if (settings.transport == Transport::udp) {
+        // PJSIP moves a request over 1300 bytes from UDP to TCP (RFC 3261
+        // 18.1.1), but only with a TCP transport to move it to and an
+        // account not pinned to its UDP one. Its route and URIs name no
+        // transport, so everything else still goes by UDP.
+        _overflow_transport_id = _endpoint->transportCreate(PJSIP_TRANSPORT_TCP, transport);
+      } else {
+        config.sipConfig.transportId = _transport_id;
+      }
     }
     // This account's STUN servers set the media's public address, resolved
     // now so the first call already has it. PJSIP refuses an empty list; an
@@ -792,7 +800,7 @@ void Engine::start(const AccountSettings& settings, const std::string& password,
 
     if (settings.media_encryption == MediaEncryption::preferred) {
       pj::AccountConfig plain = plain_media_config(settings, password);
-      plain.sipConfig.transportId = _transport_id;
+      if (settings.transport != Transport::udp) plain.sipConfig.transportId = _transport_id;
       video_devices(plain);
       _plain_account = std::make_unique<Account>(*this, generation);
       _plain_account->create(plain);
@@ -827,13 +835,14 @@ void Engine::stop() {
   _plain_account.reset();
   _account.reset();
   _endpoint->shut_connections();
-  if (_transport_id >= 0) {
+  for (int* id : {&_transport_id, &_overflow_transport_id}) {
+    if (*id < 0) continue;
     try {
-      _endpoint->transportClose(_transport_id);
+      _endpoint->transportClose(*id);
     } catch (const pj::Error&) {
       // Already gone with its connection; nothing left to close.
     }
-    _transport_id = -1;
+    *id = -1;
   }
   std::lock_guard lock(_mutex);
   _registration = {};

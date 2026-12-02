@@ -265,7 +265,7 @@ describe('UdpTransport send', () => {
   });
 
   it.todo(
-    'sends a request over 1300 bytes (or within 200 bytes of the path MTU) over a congestion-controlled transport such as TCP, as RFC 3261 section 18.1.1 requires - currently UdpTransport.send (src/sip/transports/UdpTransport.ts:135-142) only warns and sends the datagram over UDP',
+    'sends a request over 1300 bytes (or within 200 bytes of the path MTU) over a congestion-controlled transport such as TCP, as RFC 3261 section 18.1.1 requires - currently UdpTransport.send (src/sip/transports/UdpTransport.ts:135-142) only warns and sends the datagram over UDP; PJSIP passes it (test/integration/routing.test.ts)',
   );
 
   it('logs a failed send rather than throwing', () => {

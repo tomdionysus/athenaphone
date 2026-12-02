@@ -210,6 +210,9 @@ class Engine {
   // retries; absent unless the account prefers encryption.
   std::unique_ptr<Account> _plain_account;
   int _transport_id = -1;
+  // TCP beside a UDP account's own transport, for requests too large for
+  // UDP (RFC 3261 18.1.1); -1 for any other account.
+  int _overflow_transport_id = -1;
   int _capture_device = -1;  // PJMEDIA_VID_DEFAULT_CAPTURE_DEV
   int _render_device = -2;   // PJMEDIA_VID_DEFAULT_RENDER_DEV
   int _camera = -3;          // the camera calls last sent from; none yet (PJMEDIA_VID_INVALID_DEV)

@@ -5,6 +5,8 @@
 // Licensed under the GNU GPLv3 - see <https://www.gnu.org/licenses/gpl-3.0.html>
 //
 
+import { PjsipClient } from '../../src/sip/PjsipClient';
+import { sipTrace } from '../../src/sip/SipTrace';
 import type { Call, RegistrationStatus } from '../../src/types';
 import { liveEngines } from '../pjsip/liveEngines';
 import {
@@ -171,6 +173,73 @@ describe('routing and keep-alives on PJSIP', () => {
       }
       // The pong is the registrar's to send, and Asterisk sends none; the
       // phone's part is the ping.
+    },
+    40_000,
+  );
+  // A request within 200 bytes of the path MTU, or over 1300 bytes where
+  // that is unknown, goes over a congestion-controlled transport rather than
+  // UDP (RFC 3261 18.1.1). A video offer with ICE and DTLS-SRTP is well over.
+  maybeIt(
+    'sends a request over 1300 bytes by TCP on a UDP account (RFC 3261 18.1.1)',
+    async () => {
+      const client = engine.client() as PjsipClient;
+      const statuses: RegistrationStatus[] = [];
+      const calls: Call[] = [];
+      client.on('registration', status => statuses.push(status));
+      client.on('call:update', call => calls.push(call));
+      client.on('call:ended', call => calls.push(call));
+      sipTrace.clear();
+      sipTrace.setEnabled(true);
+      client.setTrace(true);
+      try {
+        await client.start(
+          { ...fixtureAccount('udp'), iceServers: [] },
+          FIXTURE_PASSWORD,
+        );
+        await waitFor(
+          () => statuses.some(s => s.state === 'registered'),
+          'registration',
+          15_000,
+        );
+
+        const call = await client.placeCall('100', { video: true });
+        await waitFor(
+          () => calls.some(c => c.id === call.id && c.state === 'active'),
+          'the echo call answered',
+          15_000,
+        );
+        client.hangup(call.id);
+        await waitFor(
+          () => calls.some(c => c.id === call.id && c.state === 'ended'),
+          'the echo call ended',
+          15_000,
+        );
+
+        const sent = sipTrace
+          .all()
+          .filter(e => e.direction === 'sent' && !e.summary.startsWith('SIP/'));
+        const large = sent.filter(e => e.bytes > 1300);
+        expect(large.map(e => e.summary)).toEqual(
+          expect.arrayContaining([expect.stringMatching(/^INVITE /)]),
+        );
+        for (const entry of large) {
+          expect({
+            request: entry.summary,
+            transport: entry.transport,
+          }).toEqual({
+            request: entry.summary,
+            transport: 'TCP',
+          });
+        }
+        // Requests outside the call stay on the account's transport; inside
+        // it they follow the Contact the answer came with.
+        const registers = sent.filter(e => e.summary.startsWith('REGISTER '));
+        expect(registers.length).toBeGreaterThan(0);
+        expect(registers.every(e => e.transport === 'UDP')).toBe(true);
+      } finally {
+        client.setTrace(false);
+        sipTrace.setEnabled(false);
+      }
     },
     40_000,
   );
