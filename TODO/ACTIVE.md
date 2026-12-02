@@ -5,7 +5,7 @@ to [`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
 
 ## Resume here
 
-**Handoff (step 5 committed; its Android and Node gates still to run).** Branch
+**Handoff (step 5 committed and through its machine gates; a phone next).** Branch
 `develop`. Start fresh; write a handoff here and ask for a /clear before
 the context passes about 200k tokens.
 
@@ -13,16 +13,17 @@ the context passes about 200k tokens.
   fix (e0c55b1).
 - Step 5 (video), committed on the maintainer's word once the host build,
   `engine_tests` (118 of 120, the two host-networking skips), `npm run
-  check` (939, 4 todo) and `format:check` passed. Not yet run on it:
-  `npm run test:pjsip`, the Android PJSIP build and `tools/ci.sh android`,
-  and a phone (camera, both windows):
+  check` (939, 4 todo) and `format:check` passed. Since then `npm run
+  test:pjsip` (12 of 12), the Android PJSIP build and `tools/ci.sh
+  android` passed. Not yet run on it: a phone (camera, both windows):
   - Build: libvpx 1.17.0 pinned (checksum matches the v1.17.0 tag's
     tree), `PJMEDIA_HAS_VIDEO`, VP9 built but not offered (PJSIP's vpx.c
     links it regardless), the AVI device kept (pjsua_vid links it). The
     Android build installs `org.pjsip.PjCamera2`/`PjCameraInfo2` to
     `build/pjsip/android-<abi>/java`, which `android/engine` compiles
-    (consumer keep rules added). Host build done on the Mac; the Android
-    build (`tools/build-pjsip.sh android arm64-v8a`) not yet re-run.
+    (consumer keep rules added). Both builds done on the Mac; the Android
+    one needs `ANDROID_NDK_ROOT` set to the SDK's NDK (`docs/building.md`),
+    since `tools/build-pjsip.sh ndk` fetches the Linux NDK only.
   - Engine: `place_call`/`answer` take video; `add_video` (a re-INVITE,
     queued like hold), `set_video_sending`, `switch_camera`;
     `CallStatus.video_offered/video/video_sending`; `media_stats(id,
@@ -63,9 +64,8 @@ the context passes about 200k tokens.
   needs the fixture with host networking (Linux,
   `InboundTest.AnAnsweredVideoCallCarriesVideoBothWays`). An offer of ours
   carries no group; Asterisk's echo answers it, VP8 both ways (probe).
-- Next: the rest of step 5's gates: `npm run test:pjsip`,
-  `tools/build-pjsip.sh android arm64-v8a`, `tools/ci.sh android`; then a
-  phone (camera, both windows). The engine builds with `cmake -S native -B
+- Next: step 5 on a phone (camera, both windows), which needs the
+  maintainer at the phone. The engine builds with `cmake -S native -B
   build/native -DENGINE_BUILD_TESTING=ON -DENGINE_BUILD_NODE=ON
   -DENGINE_WARNINGS_AS_ERRORS=ON`, in a fresh build directory, since
   pkg-config results are cached.
