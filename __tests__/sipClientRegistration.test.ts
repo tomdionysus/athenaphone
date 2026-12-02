@@ -232,11 +232,11 @@ describe('SipClient UA configuration', () => {
   });
 
   it.todo(
-    'connects to the outbound proxy named on the account and routes every request through it (RFC 3261 8.1.2) - currently the proxy address is never used and the socket goes to the server or domain',
+    'connects to the outbound proxy named on the account and sends every request outside a dialog through it, those inside following the route set (RFC 3261 8.1.2, 12.2.1.1) - currently the proxy address is never used and the socket goes to the server or domain; PJSIP passes it (test/integration/routing.test.ts)',
   );
 
   it.todo(
-    "hands the account's keep-alive interval to the transport so it sends CRLF keep-alives (RFC 5626 4.4.1) - currently keepAliveInterval is never read",
+    "hands the account's keep-alive interval to the transport so it sends CRLF keep-alives (RFC 5626 4.4.1) - currently keepAliveInterval is never read; PJSIP passes it (test/integration/routing.test.ts)",
   );
 
   it('replaces the UA when started again with edited settings', async () => {

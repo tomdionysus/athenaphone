@@ -745,6 +745,13 @@ void Engine::start(const AccountSettings& settings, const std::string& password,
   };
   video_devices(config);
   stop();
+  // The account's keep-alive interval on every transport (RFC 5626 4.4.1):
+  // UDP's through the account (account_config), the streams' through PJSIP's
+  // one global setting, which TCP, TLS and the WebSocket transport read for
+  // each connection. 0 keeps PJSIP's defaults.
+  unsigned interval = settings.keep_alive_interval;
+  pjsip_cfg()->tcp.keep_alive_interval = interval ? interval : PJSIP_TCP_KEEP_ALIVE_INTERVAL;
+  pjsip_cfg()->tls.keep_alive_interval = interval ? interval : PJSIP_TLS_KEEP_ALIVE_INTERVAL;
   try {
     if (settings.transport == Transport::ws || settings.transport == Transport::wss) {
       // The WebSocket factories are always there; the account says where
