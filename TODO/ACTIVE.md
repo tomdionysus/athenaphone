@@ -5,7 +5,8 @@ to [`COMPLETED.md`](COMPLETED.md) under the release that shipped it.
 
 ## Resume here
 
-**Handoff (step 5 committed and through its machine gates; a phone next).** Branch
+**Handoff (step 7 under way: transfer in the engine done, its bindings
+next; step 5 still owes a phone check).** Branch
 `develop`. Start fresh; write a handoff here and ask for a /clear before
 the context passes about 200k tokens.
 
@@ -64,13 +65,54 @@ the context passes about 200k tokens.
   needs the fixture with host networking (Linux,
   `InboundTest.AnAnsweredVideoCallCarriesVideoBothWays`). An offer of ours
   carries no group; Asterisk's echo answers it, VP8 both ways (probe).
-- Next: step 5 on a phone (camera, both windows), which needs the
-  maintainer at the phone. The engine builds with `cmake -S native -B
+- Step 5 waits on a phone (camera, both windows), with the maintainer at
+  the phone. The engine builds with `cmake -S native -B
   build/native -DENGINE_BUILD_TESTING=ON -DENGINE_BUILD_NODE=ON
   -DENGINE_WARNINGS_AS_ERRORS=ON`, in a fresh build directory, since
   pkg-config results are cached.
-- Then step 7 (the live suites on PJSIP;
-  the four `it.todo` tests), step 8 (remove JsSIP and react-native-webrtc),
+- Step 7 (the live suites on PJSIP), done so far:
+  - `test/pjsip/binding.ts` dresses the Node build as `PjsipBinding`;
+    `test/pjsip/liveEngines.ts` runs each live test on JsSIP and PJSIP
+    (both decisions below). The Asterisk registration suite runs on both:
+    15 of 15, wss on PJSIP only.
+  - `test/integration/relay.ts` (a TCP relay standing in for an outbound
+    proxy) and `routing.test.ts`, PJSIP only, proved three of the four
+    `it.todo` gaps on the wire, and found two engine bugs, fixed:
+    keep-alives on streams stayed at PJSIP's 90 s (3d5575f), and a UDP
+    account sent a 2 kB INVITE by UDP (a106047). The outbound proxy
+    carries requests outside a dialog; inside one they follow the route
+    set (RFC 3261 12.2.1.1, the maintainer's choice). The JsSIP `it.todo`
+    texts now point at these tests.
+  - `InboundTest.AVideoReofferAfterAnsweringWithoutVideoStaysInAudio` now
+    checks our answers to the re-offer, not the caller's leg, which
+    followed Asterisk's glare timing (2b5e543, the maintainer's choice).
+  - Transfer in the engine: `Engine::transfer` (REFER, RFC 3515) and
+    `transfer_to_call` (Replaces, RFC 3891); `CallStatus.transfer`
+    (none, pending, succeeded, failed) and `transfer_status`; on a final
+    2xx NOTIFY the engine ends the call (RFC 5589 6). Native tests:
+    blind to 110 and attended, with engine-probe answering as 1002 (the
+    echo extension has no bridge, so Asterisk answers its REFER 400), and
+    a busy target that fails and keeps the call.
+- **First, before committing the transfer work** (uncommitted in the tree:
+  `native/engine/engine.cpp`, `engine.h`, `test/calls_test.cpp`; its
+  three transfer tests pass, and so did integration 18, `test:pjsip` 12,
+  check 939 and format): the full `engine_tests` run crashed once with
+  SIGSEGV (exit 139) in `VideoTest.VideoAddedToAnAudioCallFlows`. That
+  test passed in the run before, and alone. lldb in batch mode cannot
+  launch here (lldb-argdumper fails), so get a backtrace another way (an
+  AddressSanitizer build in its own directory, or a SIGSEGV handler that
+  prints one) and find the cause deterministically; the transfer change
+  touches no video path, but that is to be shown, not assumed.
+- Next in step 7: transfer through the bindings (Node `transfer`,
+  `transferToCall`, the call's `transfer`/`transferStatus`; JNI; Kotlin;
+  `src/services/PjsipEngine.ts`; `PjsipBinding`; `pjsipTypes`), then
+  `PjsipClient.blindTransfer`/`attendedTransfer` (end reason
+  `transferred`; a failure emits "The transfer failed", as JsSIP's
+  does) with unit tests, and a live test for the RFC 5589 `it.todo`.
+  Then the AthenaSIP suite on both engines, needing a node (its
+  credentials only from the maintainer), with the second PJSIP party as
+  a Node child process (`test/pjsip/party.ts`, not yet written).
+- Then step 8 (remove JsSIP and react-native-webrtc),
   step 9 (phone checks, including hold, mute, DTMF and a provider by ear).
   Gaps: TURN unproven on the engine, IPv6 for the WebSocket transport,
   x86_64 Android build.
