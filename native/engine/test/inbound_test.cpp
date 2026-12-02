@@ -54,9 +54,21 @@ class Recorder : public Listener {
     _changed.notify_all();
   }
 
+  void on_message(const SipMessage& message) override {
+    if (!message.sent) return;
+    std::lock_guard lock(_mutex);
+    _sent.push_back(message.text);
+  }
+
   bool wait_registered() {
     std::unique_lock lock(_mutex);
     return _changed.wait_for(lock, 15s, [&] { return _registered; });
+  }
+
+  // Every message sent while the trace was on.
+  std::vector<std::string> sent() {
+    std::lock_guard lock(_mutex);
+    return _sent;
   }
 
   // The first report matching `match`, or nothing by the deadline.
@@ -78,6 +90,7 @@ class Recorder : public Listener {
   void clear() {
     std::lock_guard lock(_mutex);
     _calls.clear();
+    _sent.clear();
   }
 
  private:
@@ -85,7 +98,21 @@ class Recorder : public Listener {
   std::condition_variable _changed;
   bool _registered = false;
   std::vector<CallStatus> _calls;
+  std::vector<std::string> _sent;
 };
+
+// The final responses to INVITEs among `messages`: what we answered.
+std::vector<std::string> invite_answers(const std::vector<std::string>& messages) {
+  std::vector<std::string> answers;
+  for (const std::string& message : messages) {
+    if (message.rfind("SIP/2.0 ", 0) != 0 || message.compare(8, 1, "1") == 0) continue;
+    std::size_t cseq = message.find("\nCSeq:");
+    if (cseq == std::string::npos) continue;
+    std::size_t end = message.find('\n', cseq + 1);
+    if (message.substr(cseq, end - cseq).find("INVITE") != std::string::npos) answers.push_back(message);
+  }
+  return answers;
+}
 
 // Runs engine-probe as 1002 calling `target`, offering video or not, and
 // returns everything it printed. With `reinvite` the caller sends its offer
@@ -224,7 +251,13 @@ TEST_F(InboundTest, AVideoOfferAnsweredWithoutVideoGoesOnInAudio) {
 // RFC 3264 section 8: a new offer on the call may bring back a stream the
 // answer refused, and the answer to it may refuse it again. Asterisk sends
 // such a re-INVITE by itself now and then; here the caller forces one.
+//
+// What is checked is our side: every answer we give refuses the video, with
+// port 0 (RFC 3264 6) or by refusing the offer (488, or 491 in glare), and
+// the call goes on in audio. Not the caller's own leg: Asterisk is a B2BUA,
+// and may accept the caller's video there itself.
 TEST_F(InboundTest, AVideoReofferAfterAnsweringWithoutVideoStaysInAudio) {
+  engine->set_message_trace(true);
   auto caller = call_from_1002(3, "1001", true, true);
   auto call = ringing();
   ASSERT_TRUE(call) << "no inbound call";
@@ -236,9 +269,20 @@ TEST_F(InboundTest, AVideoReofferAfterAnsweringWithoutVideoStaysInAudio) {
   EXPECT_EQ(engine->call(id)->state, CallState::active);
   EXPECT_FALSE(engine->call(id)->video);
   std::string output = caller.get();
+  engine->set_message_trace(false);
   EXPECT_NE(output.find("re-INVITE sent"), std::string::npos) << output;
   EXPECT_NE(output.find("answered=1"), std::string::npos) << output;
-  EXPECT_NE(output.find("video active=0"), std::string::npos) << output;
+
+  std::vector<std::string> answers = invite_answers(recorder->sent());
+  ASSERT_FALSE(answers.empty()) << "no answer to an INVITE was sent";
+  for (const std::string& answer : answers) {
+    if (answer.rfind("SIP/2.0 2", 0) != 0) {
+      EXPECT_TRUE(answer.rfind("SIP/2.0 488", 0) == 0 || answer.rfind("SIP/2.0 491", 0) == 0) << answer;
+      continue;
+    }
+    std::size_t video = answer.find("m=video ");
+    if (video != std::string::npos) EXPECT_EQ(answer.compare(video, 10, "m=video 0 "), 0) << answer;
+  }
 }
 
 // Video both ways on an answered call, for the same reason as above only
